@@ -34,7 +34,7 @@ class CategoryItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final double screenWidth = MediaQuery.of(context).size.width;
     final itemSize = size ?? screenWidth * 0.28;
-    final iconSize = this.iconSize ?? 32;
+    final iconSize = this.iconSize ?? 35;
 
     return InkWell(
       onTap: () {
@@ -90,7 +90,7 @@ class CategoryItem extends StatelessWidget {
                 size: iconSize,
                 color: primaryColor,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               Flexible(
                 child: Text(
                   label,
@@ -100,7 +100,7 @@ class CategoryItem extends StatelessWidget {
                   style: TextStyle(
                     fontFamily: Globals.languageState! ? 'Roboto' : 'Tajawal',
                     fontSize: _calculateFontSize(label, itemSize),
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.bold,
                     color: textColor,
                     height: 1.2,
                   ),
@@ -115,7 +115,7 @@ class CategoryItem extends StatelessWidget {
 
   double _calculateFontSize(String text, double containerSize) {
     // Adjust font size based on container size and text length
-    final baseSize = containerSize * 0.12; // Base size relative to container
+    final baseSize = containerSize * 0.15; // Base size relative to container
     final lengthFactor = text.length > 10 ? 0.9 : 1.0;
     return baseSize * lengthFactor;
   }

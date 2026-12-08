@@ -578,7 +578,7 @@ class _CounterState extends State<Counter> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '33',
+                        Globals.languageState! ? '33' : Globals.toArabicNumber('33'),
                         style: TextStyle(
                           fontSize: 12,
                           color: primaryColor.withOpacity(0.6),

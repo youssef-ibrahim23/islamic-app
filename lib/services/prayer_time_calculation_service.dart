@@ -280,6 +280,30 @@ class PrayerTimeCalculationService {
     }
   }
 
+  /// Calculate prayer times for a specified local calendar date.
+  static Future<PrayerTimes?> calculatePrayerTimesForDate(
+    DateTime date, {
+    Position? position,
+  }) async {
+    try {
+      position ??= await getFallbackLocation();
+
+      final coordinates = Coordinates(position.latitude, position.longitude);
+      final parameters = getCalculationMethod().getParameters()
+        ..madhab = Madhab.shafi;
+
+      return PrayerTimes(
+        coordinates,
+        DateComponents.from(date),
+        parameters,
+      );
+    } catch (e) {
+      AppLogger.log(
+          '[PrayerTimeCalculationService] Error calculating prayer times for $date: $e');
+      return null;
+    }
+  }
+
   /// Get all prayer times for today as a map
   static Future<Map<String, tz.TZDateTime>?> getTodayPrayerTimesMap(
       {Position? position}) async {

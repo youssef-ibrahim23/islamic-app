@@ -8,6 +8,7 @@ import 'notification_constants.dart';
 import 'centralized_timezone_manager.dart';
 import 'error_handler.dart';
 import 'app_logger.dart';
+import 'prayer_time_calculation_service.dart';
 
 /// Unified reminder scheduler for Azkar and Quran reminders
 class ReminderScheduler {
@@ -166,11 +167,136 @@ class ReminderScheduler {
           ),
         ]);
 
+        await scheduleWeeklySalawatReminders();
+
         AppLogger.log(
             '[ReminderScheduler] All daily reminders scheduled successfully');
       },
       'scheduleAllDailyReminders',
     );
+  }
+
+  /// Schedule the Thursday sunset and Friday morning salawat reminders.
+  static Future<void> scheduleWeeklySalawatReminders() async {
+    final plugin = _notificationsPlugin;
+    if (plugin == null) {
+      throw StateError('ReminderScheduler must be initialized first');
+    }
+
+    await _scheduleFridaySalawatReminder(plugin);
+    await _scheduleThursdaySunsetSalawatReminders(plugin);
+  }
+
+  static Future<void> _scheduleFridaySalawatReminder(
+    FlutterLocalNotificationsPlugin plugin,
+  ) async {
+    final now = CentralizedTimezoneManager.getCurrentLocalTime();
+    var daysUntilFriday = (DateTime.friday - now.weekday) % 7;
+    var scheduledTime = tz.TZDateTime(
+      tz.local,
+      now.year,
+      now.month,
+      now.day + daysUntilFriday,
+      9,
+    );
+    if (!scheduledTime.isAfter(now)) {
+      daysUntilFriday += 7;
+      scheduledTime = tz.TZDateTime(
+        tz.local,
+        now.year,
+        now.month,
+        now.day + daysUntilFriday,
+        9,
+      );
+    }
+
+    const body =
+        'إن الله وملائكته يصلون على النبي يا أيها الذين آمنوا صلوا عليه وسلموا تسليما';
+    await plugin.cancel(id: NotificationConstants.fridaySalawatId);
+    await plugin.zonedSchedule(
+      id: NotificationConstants.fridaySalawatId,
+      title: 'الصلاة على النبي',
+      body: body,
+      scheduledDate: scheduledTime,
+      notificationDetails: const NotificationDetails(
+        android: AndroidNotificationDetails(
+          NotificationConstants.azkarReminderChannel,
+          'تذكيرات الصلاة على النبي',
+          channelDescription: 'تذكير أسبوعي بالصلاة على النبي',
+          importance: Importance.high,
+          priority: Priority.high,
+          styleInformation: BigTextStyleInformation(body),
+        ),
+        iOS: DarwinNotificationDetails(presentSound: true),
+      ),
+      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+      payload: 'friday_salawat',
+    );
+  }
+
+  static Future<void> _scheduleThursdaySunsetSalawatReminders(
+    FlutterLocalNotificationsPlugin plugin,
+  ) async {
+    final now = CentralizedTimezoneManager.getCurrentLocalTime();
+    final position = await PrayerTimeCalculationService.getFallbackLocation();
+    final firstThursdayOffset = (DateTime.thursday - now.weekday) % 7;
+    var date = DateTime(
+      now.year,
+      now.month,
+      now.day + firstThursdayOffset,
+    );
+
+    for (var index = 0;
+        index < NotificationConstants.thursdaySalawatScheduleCount;
+        index++) {
+      await plugin.cancel(
+        id: NotificationConstants.thursdaySalawatBaseId + index,
+      );
+    }
+
+    for (var index = 0;
+        index < NotificationConstants.thursdaySalawatScheduleCount;
+        index++) {
+      final prayerTimes =
+          await PrayerTimeCalculationService.calculatePrayerTimesForDate(date,
+              position: position);
+      if (prayerTimes == null) {
+        throw StateError('Could not calculate sunset time for $date');
+      }
+
+      final sunset = tz.TZDateTime.from(prayerTimes.maghrib, tz.local);
+      if (!sunset.isAfter(now)) {
+        date = DateTime(date.year, date.month, date.day + 7);
+        index--;
+        continue;
+      }
+
+      final id = NotificationConstants.thursdaySalawatBaseId + index;
+      await plugin.cancel(id: id);
+      await plugin.zonedSchedule(
+        id: id,
+        title: 'الصلاة على النبي',
+        body: 'إذا غابت شمس الخميس زد في الصلاة على الحبيب',
+        scheduledDate: sunset,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            NotificationConstants.azkarReminderChannel,
+            'تذكيرات الصلاة على النبي',
+            channelDescription: 'تذكير أسبوعي عند غروب شمس الخميس',
+            importance: Importance.high,
+            priority: Priority.high,
+            styleInformation: BigTextStyleInformation(
+              'إذا غابت شمس الخميس زد في الصلاة على الحبيب',
+            ),
+          ),
+          iOS: DarwinNotificationDetails(presentSound: true),
+        ),
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        payload: 'thursday_salawat',
+      );
+      date = DateTime(date.year, date.month, date.day + 7);
+    }
   }
 
   /// Helper method to schedule a reminder if not already scheduled
@@ -518,10 +644,18 @@ class ReminderScheduler {
           NotificationConstants.sleepingAzkarId,
           NotificationConstants.quranReminderId,
           NotificationConstants.surahKahfId,
+          NotificationConstants.fridaySalawatId,
         ];
 
         for (final id in reminderIds) {
           await _notificationsPlugin?.cancel(id: id);
+        }
+        for (var index = 0;
+            index < NotificationConstants.thursdaySalawatScheduleCount;
+            index++) {
+          await _notificationsPlugin?.cancel(
+            id: NotificationConstants.thursdaySalawatBaseId + index,
+          );
         }
 
         // Reset all individual scheduled flags
@@ -549,12 +683,17 @@ class ReminderScheduler {
             await _notificationsPlugin?.pendingNotificationRequests() ?? [];
         final reminderNotifications = notifications.where((notification) {
           return [
-            NotificationConstants.morningAzkarId,
-            NotificationConstants.eveningAzkarId,
-            NotificationConstants.sleepingAzkarId,
-            NotificationConstants.quranReminderId,
-            NotificationConstants.surahKahfId,
-          ].contains(notification.id);
+                NotificationConstants.morningAzkarId,
+                NotificationConstants.eveningAzkarId,
+                NotificationConstants.sleepingAzkarId,
+                NotificationConstants.quranReminderId,
+                NotificationConstants.surahKahfId,
+                NotificationConstants.fridaySalawatId,
+              ].contains(notification.id) ||
+              (notification.id >= NotificationConstants.thursdaySalawatBaseId &&
+                  notification.id <
+                      NotificationConstants.thursdaySalawatBaseId +
+                          NotificationConstants.thursdaySalawatScheduleCount);
         }).toList();
 
         AppLogger.log(

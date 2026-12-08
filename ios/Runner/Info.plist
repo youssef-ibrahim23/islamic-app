@@ -36,17 +36,12 @@
     <true/>
   </dict>
 
-  <!-- ⏱️ Background Modes (Azan update / location) -->
+  <!-- ⏱️ Background Modes (Azan update / location / audio) -->
   <key>UIBackgroundModes</key>
   <array>
     <string>location</string>
-    <!-- Optional: <string>audio</string> if using persistent Azan playback -->
+    <string>audio</string>
   </array>
-
-  <key>UIBackgroundModes</key>
-<array>
-  <string>audio</string>
-</array>
 <key>NSUserNotificationAlertStyle</key>
 <string>alert</string>
 

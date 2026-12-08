@@ -5,6 +5,7 @@ import 'package:islamic_app/globals.dart';
 import 'package:islamic_app/models/surah.dart';
 import 'package:islamic_app/screens/bottom_bar.dart';
 import 'package:islamic_app/screens/verses.dart';
+import 'package:islamic_app/services/quran_services.dart';
 import 'package:islamic_app/services/surahs_list_services.dart';
 import 'package:islamic_app/widgets/app_them.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,9 +17,16 @@ class QuranPage extends StatefulWidget {
   State<QuranPage> createState() => _QuranPageState();
 }
 
-class _QuranPageState extends State<QuranPage> {
+class _QuranPageState extends State<QuranPage> with RouteAware {
   List<Chapter>? chapters;
   List<Chapter>? filteredChapters;
+  Map<int, Chapter> _chaptersById = {};
+  List<VerseSearchMatch> _verseSearchResults = [];
+  int _totalVerseMatches = 0;
+  bool _isSearchingVerses = false;
+  int _searchRequestId = 0;
+  static const int _maxVerseSearchResults = 100;
+
   Map<int, String> favoriteSurahIds = {};
   int? lastClickedSurahId;
   final TextEditingController _searchController = TextEditingController();
@@ -52,7 +60,24 @@ class _QuranPageState extends State<QuranPage> {
   void initState() {
     super.initState();
     _initializeData();
-    _searchController.addListener(_filterChapters);
+    _searchController.addListener(_onSearchChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    Globals.routeObserver.subscribe(this, ModalRoute.of(context)! as PageRoute);
+    _initializeData();
+  }
+
+  @override
+  void didPopNext() {
+    _initializeData();
+  }
+
+  @override
+  void didPop() {
+    _initializeData();
   }
 
   Future<void> _initializeData() async {
@@ -689,9 +714,15 @@ class _QuranPageState extends State<QuranPage> {
       final data = await SurahsListServices.loadLocalChapters();
       setState(() {
         chapters = data.chapters;
-        filteredChapters = data.chapters;
+        _chaptersById = {for (final c in data.chapters) c.id: c};
+        if (_searchController.text.trim().isEmpty) {
+          filteredChapters = data.chapters;
+        }
         isLoading = false;
       });
+      if (_searchController.text.trim().isNotEmpty) {
+        _onSearchChanged();
+      }
     } catch (e) {
       setState(() {
         hasError = true;
@@ -756,13 +787,113 @@ class _QuranPageState extends State<QuranPage> {
     );
   }
 
-  void _filterChapters() {
-    final query = _searchController.text.toLowerCase();
+  bool _matchesChapter(Chapter chapter, String trimmedQuery, String lowerQuery,
+      String normalizedArabicQuery, String latinDigitsQuery) {
+    if (trimmedQuery.isEmpty) return true;
+    if (chapter.nameSimple.toLowerCase().contains(lowerQuery) ||
+        chapter.nameComplex.toLowerCase().contains(lowerQuery) ||
+        chapter.translatedName.name.toLowerCase().contains(lowerQuery)) {
+      return true;
+    }
+    if (normalizedArabicQuery.isNotEmpty) {
+      final normalizedArabicName =
+          QuranServices.normalizeArabicForSearch(chapter.nameArabic);
+      if (normalizedArabicName.contains(normalizedArabicQuery)) {
+        return true;
+      }
+    }
+    if (latinDigitsQuery == chapter.id.toString()) {
+      return true;
+    }
+    return false;
+  }
+
+  void _onSearchChanged() {
+    final rawQuery = _searchController.text;
+    final trimmed = rawQuery.trim();
+    final lowerQuery = trimmed.toLowerCase();
+    final normalizedArabicQuery =
+        QuranServices.normalizeArabicForSearch(trimmed);
+    final latinDigitsQuery = QuranServices.toLatinDigits(trimmed);
+    final shouldSearchVerses = normalizedArabicQuery.length >= 2 ||
+        latinDigitsQuery.replaceAll(' ', '').contains(':');
+
+    final requestId = ++_searchRequestId;
+
+    if (trimmed.isEmpty) {
+      setState(() {
+        filteredChapters = chapters;
+        _verseSearchResults = [];
+        _totalVerseMatches = 0;
+        _isSearchingVerses = false;
+      });
+      return;
+    }
+
+    final matchingChapters = chapters
+        ?.where((chapter) => _matchesChapter(
+              chapter,
+              trimmed,
+              lowerQuery,
+              normalizedArabicQuery,
+              latinDigitsQuery,
+            ))
+        .toList();
+
+    if (!shouldSearchVerses) {
+      setState(() {
+        filteredChapters = matchingChapters;
+        _verseSearchResults = [];
+        _totalVerseMatches = 0;
+        _isSearchingVerses = false;
+      });
+      return;
+    }
+
+    if (QuranServices.isSearchIndexReady) {
+      final result = QuranServices.searchVersesSync(
+        rawQuery,
+        limit: _maxVerseSearchResults,
+      );
+      setState(() {
+        filteredChapters = matchingChapters;
+        _verseSearchResults = result.matches;
+        _totalVerseMatches = result.totalCount;
+        _isSearchingVerses = false;
+      });
+      return;
+    }
+
     setState(() {
-      filteredChapters = chapters?.where((chapter) {
-        final name = isEnglish ? chapter.nameSimple : chapter.nameArabic;
-        return name.toLowerCase().contains(query);
-      }).toList();
+      filteredChapters = matchingChapters;
+      _isSearchingVerses = true;
+    });
+
+    QuranServices.searchVerses(rawQuery, limit: _maxVerseSearchResults)
+        .then((result) {
+      if (!mounted || requestId != _searchRequestId) return;
+      setState(() {
+        _verseSearchResults = result.matches;
+        _totalVerseMatches = result.totalCount;
+        _isSearchingVerses = false;
+      });
+    }).catchError((_) {
+      if (!mounted || requestId != _searchRequestId) return;
+      setState(() {
+        _isSearchingVerses = false;
+      });
+    });
+  }
+
+  void _closeSearch() {
+    _searchRequestId++;
+    setState(() {
+      isSearching = false;
+      _searchController.clear();
+      filteredChapters = chapters;
+      _verseSearchResults = [];
+      _totalVerseMatches = 0;
+      _isSearchingVerses = false;
     });
   }
 
@@ -779,7 +910,7 @@ class _QuranPageState extends State<QuranPage> {
     );
   }
 
-  void _navigateToSurahDetail(Chapter chapter) {
+  void _navigateToSurahDetail(Chapter chapter, {int? targetVerseNumber}) {
     _saveLastClickedSurah(chapter.id);
     Navigator.push(
       context,
@@ -788,11 +919,14 @@ class _QuranPageState extends State<QuranPage> {
           chapter.nameSimple,
           chapter.id,
           chapter.nameArabic,
-          openSource: _khatmaState == 'active' ? 'khatma' : 'surah_list',
+          targetVerseNumber: targetVerseNumber,
+          openSource: targetVerseNumber != null
+              ? 'verse_search'
+              : (_khatmaState == 'active' ? 'khatma' : 'surah_list'),
         ),
       ),
     ).then((_) async {
-      await _loadKhatmaState();
+      await _initializeData();
       if (mounted) setState(() {});
     });
   }
@@ -955,7 +1089,9 @@ class _QuranPageState extends State<QuranPage> {
                   fontFamily: fontFamily,
                 ),
                 decoration: InputDecoration(
-                  hintText: isEnglish ? "Search Surah..." : "ابحث عن سورة...",
+                  hintText: isEnglish
+                      ? "Search Surah or verse..."
+                      : "ابحث عن سورة أو آية...",
                   hintStyle: TextStyle(
                     color: Colors.white.withOpacity(0.7),
                     fontFamily: fontFamily,
@@ -977,13 +1113,7 @@ class _QuranPageState extends State<QuranPage> {
       leading: isSearching
           ? IconButton(
               icon: const Icon(Icons.arrow_back, color: Colors.white),
-              onPressed: () {
-                setState(() {
-                  isSearching = false;
-                  _searchController.clear();
-                  filteredChapters = chapters;
-                });
-              },
+              onPressed: _closeSearch,
             )
           : IconButton(
                   icon: const Icon(Icons.arrow_back, color: Colors.white),
@@ -998,20 +1128,397 @@ class _QuranPageState extends State<QuranPage> {
               setState(() {
                 isSearching = true;
               });
+              QuranServices.ensureVersesLoaded();
             },
           ).animate().fadeIn(duration: 300.ms),
         if (isSearching)
           IconButton(
             icon: const Icon(Icons.close, color: Colors.white),
-            onPressed: () {
-              setState(() {
-                isSearching = false;
-                _searchController.clear();
-                filteredChapters = chapters;
-              });
-            },
+            onPressed: _closeSearch,
           ).animate().fadeIn(duration: 300.ms),
       ],
+    );
+  }
+
+  Widget _buildSectionHeader(String title) {
+    final direction = isEnglish ? TextDirection.ltr : TextDirection.rtl;
+    return Directionality(
+      textDirection: direction,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+        child: Row(
+          children: [
+            Container(
+              width: 4,
+              height: 18,
+              decoration: BoxDecoration(
+                color: primaryColor,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              title,
+              style: TextStyle(
+                color: primaryColor,
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+                fontFamily: fontFamily,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHighlightedVerseText(String verseText, String rawQuery) {
+    final baseStyle = GoogleFonts.scheherazadeNew(
+      color: textColor,
+      fontSize: 21,
+      height: 1.8,
+      fontWeight: FontWeight.w500,
+    );
+
+    final normQuery = QuranServices.normalizeArabicForSearch(rawQuery);
+    if (normQuery.length < 2) {
+      return Text(
+        verseText,
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.right,
+        style: baseStyle,
+      );
+    }
+
+    final words =
+        verseText.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    if (words.isEmpty) {
+      return Text(
+        verseText,
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.right,
+        style: baseStyle,
+      );
+    }
+
+    (int, int)? findMatchedWordRange({required bool expandDaggerAlif}) {
+      final buffer = StringBuffer();
+      final charToWordIndex = <int>[];
+
+      for (int i = 0; i < words.length; i++) {
+        final normWord = QuranServices.normalizeArabicForSearch(
+          words[i],
+          expandDaggerAlif: expandDaggerAlif,
+        );
+        if (normWord.isEmpty) continue;
+
+        if (buffer.isNotEmpty) {
+          buffer.write(' ');
+          charToWordIndex.add(-1);
+        }
+        for (int c = 0; c < normWord.length; c++) {
+          buffer.write(normWord[c]);
+          charToWordIndex.add(i);
+        }
+      }
+
+      final joined = buffer.toString();
+      final matchStart = joined.indexOf(normQuery);
+      if (matchStart == -1) return null;
+
+      final matchEnd = matchStart + normQuery.length - 1;
+      int? startWord;
+      int? endWord;
+      for (int idx = matchStart; idx <= matchEnd; idx++) {
+        final wordIdx = charToWordIndex[idx];
+        if (wordIdx != -1) {
+          startWord ??= wordIdx;
+          endWord = wordIdx;
+        }
+      }
+      if (startWord == null || endWord == null) return null;
+      return (startWord, endWord);
+    }
+
+    (int, int)? findMultiWordRange() {
+      final qWords = normQuery.split(' ');
+      if (qWords.length < 2) return null;
+
+      final wordIndices = <int>[];
+      final plainWords = <String>[];
+      final expandedWords = <String>[];
+      for (int i = 0; i < words.length; i++) {
+        final plain = QuranServices.normalizeArabicForSearch(words[i]);
+        final expanded = QuranServices.normalizeArabicForSearch(
+          words[i],
+          expandDaggerAlif: true,
+        );
+        if (plain.isEmpty && expanded.isEmpty) continue;
+        wordIndices.add(i);
+        plainWords.add(plain);
+        expandedWords.add(expanded);
+      }
+
+      final n = qWords.length;
+      if (plainWords.length < n) return null;
+
+      for (int start = 0; start <= plainWords.length - n; start++) {
+        if (!plainWords[start].endsWith(qWords[0]) &&
+            !expandedWords[start].endsWith(qWords[0])) {
+          continue;
+        }
+        bool allMatched = true;
+        for (int offset = 1; offset < n - 1; offset++) {
+          final q = qWords[offset];
+          if (plainWords[start + offset] != q &&
+              expandedWords[start + offset] != q) {
+            allMatched = false;
+            break;
+          }
+        }
+        if (!allMatched) continue;
+
+        final last = qWords[n - 1];
+        if (plainWords[start + n - 1].startsWith(last) ||
+            expandedWords[start + n - 1].startsWith(last)) {
+          return (wordIndices[start], wordIndices[start + n - 1]);
+        }
+      }
+      return null;
+    }
+
+    final matchRange = findMatchedWordRange(expandDaggerAlif: false) ??
+        findMatchedWordRange(expandDaggerAlif: true) ??
+        findMultiWordRange();
+
+    if (matchRange == null) {
+      return Text(
+        verseText,
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.right,
+        style: baseStyle,
+      );
+    }
+
+    final (startWord, endWord) = matchRange;
+    final prefix =
+        startWord > 0 ? '${words.sublist(0, startWord).join(' ')} ' : '';
+    final highlighted = words.sublist(startWord, endWord + 1).join(' ');
+    final suffix = endWord + 1 < words.length
+        ? ' ${words.sublist(endWord + 1).join(' ')}'
+        : '';
+
+    return Text.rich(
+      TextSpan(
+        style: baseStyle,
+        children: [
+          if (prefix.isNotEmpty) TextSpan(text: prefix),
+          TextSpan(
+            text: highlighted,
+            style: baseStyle.copyWith(
+              color: primaryColor,
+              fontWeight: FontWeight.bold,
+              backgroundColor: accentColor.withOpacity(0.18),
+            ),
+          ),
+          if (suffix.isNotEmpty) TextSpan(text: suffix),
+        ],
+      ),
+      textDirection: TextDirection.rtl,
+      textAlign: TextAlign.right,
+    );
+  }
+
+  Widget _buildVerseSearchItem(VerseSearchMatch match, String rawQuery) {
+    final chapter = _chaptersById[match.surahId];
+    if (chapter == null) return const SizedBox.shrink();
+
+    final direction = isEnglish ? TextDirection.ltr : TextDirection.rtl;
+    final surahTitle = isEnglish
+        ? 'Surah ${chapter.nameSimple} • ${chapter.nameArabic}'
+        : 'سورة ${chapter.nameArabic}';
+    final verseBadge = isEnglish
+        ? 'Verse ${match.verseNumber}'
+        : 'آية ${Globals.toArabicNumber(match.verseNumber.toString())}';
+
+    return Directionality(
+      textDirection: direction,
+      child: Card(
+        color: const Color(0xFFF8F5EF),
+        elevation: 2,
+        margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 14),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => _navigateToSurahDetail(
+            chapter,
+            targetVerseNumber: match.verseNumber,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: primaryColor.withOpacity(0.1),
+                        shape: BoxShape.circle,
+                        border:
+                            Border.all(color: primaryColor.withOpacity(0.3)),
+                      ),
+                      child: Center(
+                        child: Text(
+                          isEnglish
+                              ? chapter.id.toString()
+                              : Globals.toArabicNumber(chapter.id.toString()),
+                          style: TextStyle(
+                            color: primaryColor,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                            fontFamily: fontFamily,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        surahTitle,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: textColor,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          fontFamily: fontFamily,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: primaryColor.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(16),
+                        border:
+                            Border.all(color: primaryColor.withOpacity(0.25)),
+                      ),
+                      child: Text(
+                        verseBadge,
+                        style: TextStyle(
+                          color: primaryColor,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          fontFamily: fontFamily,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Divider(height: 1, color: primaryColor.withOpacity(0.12)),
+                const SizedBox(height: 10),
+                _buildHighlightedVerseText(match.verse.textUthmani, rawQuery),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSearchResultsList(String trimmedQuery) {
+    final matchingSurahs = filteredChapters ?? const <Chapter>[];
+    final hasSurahs = matchingSurahs.isNotEmpty;
+    final hasVerses = _verseSearchResults.isNotEmpty;
+
+    if (!hasSurahs && !hasVerses && !_isSearchingVerses) {
+      final normQuery = QuranServices.normalizeArabicForSearch(trimmedQuery);
+      final needsMoreChars = normQuery.length == 1 &&
+          !QuranServices.toLatinDigits(trimmedQuery).contains(':');
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8F5EF).withOpacity(0.95),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Text(
+              needsMoreChars
+                  ? (isEnglish
+                      ? "No matching Surahs. Type at least 2 characters to search verses."
+                      : "لا توجد سور مطابقة. اكتب حرفين على الأقل للبحث في الآيات.")
+                  : (isEnglish
+                      ? "No matching Surahs or verses found"
+                      : "لا توجد سور أو آيات مطابقة"),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 16,
+                color: textColor,
+                fontFamily: fontFamily,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final itemBuilders = <Widget Function()>[];
+
+    if (hasSurahs) {
+      final surahCountLabel = isEnglish
+          ? 'Surahs (${matchingSurahs.length})'
+          : 'السور (${Globals.toArabicNumber(matchingSurahs.length.toString())})';
+      itemBuilders.add(() => _buildSectionHeader(surahCountLabel));
+      for (int i = 0; i < matchingSurahs.length; i++) {
+        final chapter = matchingSurahs[i];
+        itemBuilders.add(() => _buildSurahItem(chapter, i));
+      }
+    }
+
+    if (_isSearchingVerses) {
+      itemBuilders.add(
+        () => _buildSectionHeader(isEnglish ? 'Verses' : 'الآيات'),
+      );
+      itemBuilders.add(
+        () => const Padding(
+          padding: EdgeInsets.symmetric(vertical: 24),
+          child: Center(
+            child: CircularProgressIndicator(color: primaryColor),
+          ),
+        ),
+      );
+    } else if (hasVerses) {
+      final String verseHeader;
+      if (_totalVerseMatches > _verseSearchResults.length) {
+        verseHeader = isEnglish
+            ? 'Verses (showing ${_verseSearchResults.length} of $_totalVerseMatches)'
+            : 'الآيات (عرض ${Globals.toArabicNumber(_verseSearchResults.length.toString())} من ${Globals.toArabicNumber(_totalVerseMatches.toString())})';
+      } else {
+        verseHeader = isEnglish
+            ? 'Verses ($_totalVerseMatches)'
+            : 'الآيات (${Globals.toArabicNumber(_totalVerseMatches.toString())})';
+      }
+      itemBuilders.add(() => _buildSectionHeader(verseHeader));
+      for (final match in _verseSearchResults) {
+        itemBuilders.add(() => _buildVerseSearchItem(match, trimmedQuery));
+      }
+    }
+
+    return ListView.builder(
+      controller: _scrollController,
+      padding: const EdgeInsets.only(top: 10, bottom: 80),
+      itemCount: itemBuilders.length,
+      itemBuilder: (context, index) => itemBuilders[index](),
     );
   }
 
@@ -1073,6 +1580,7 @@ class _QuranPageState extends State<QuranPage> {
       );
     }
 
+    final trimmedQuery = _searchController.text.trim();
     final isFilteredEmpty =
         filteredChapters != null && filteredChapters!.isEmpty;
 
@@ -1088,15 +1596,17 @@ class _QuranPageState extends State<QuranPage> {
         child: RefreshIndicator(
           color: primaryColor,
           onRefresh: _loadChapters,
-          child: ListView.builder(
-            controller: _scrollController,
-            padding: const EdgeInsets.only(top: 16, bottom: 80),
-            itemCount: isFilteredEmpty ? 0 : filteredChapters!.length,
-            itemBuilder: (context, index) {
-              final chapter = filteredChapters![index];
-              return _buildSurahItem(chapter, index);
-            },
-          ),
+          child: trimmedQuery.isNotEmpty
+              ? _buildSearchResultsList(trimmedQuery)
+              : ListView.builder(
+                  controller: _scrollController,
+                  padding: const EdgeInsets.only(top: 16, bottom: 80),
+                  itemCount: isFilteredEmpty ? 0 : filteredChapters!.length,
+                  itemBuilder: (context, index) {
+                    final chapter = filteredChapters![index];
+                    return _buildSurahItem(chapter, index);
+                  },
+                ),
         ),
       ),
     );
@@ -1136,60 +1646,63 @@ class _QuranPageState extends State<QuranPage> {
               ),
           ],
         ),
-        floatingActionButton: Animate(
-          effects: [
-            if (_isFabHighlighted) ...[
-              ScaleEffect(
-                begin: const Offset(1, 1),
-                end: const Offset(1.1, 1.1),
-                duration: 600.ms,
-                curve: Curves.easeInOut,
-              ),
-              ShimmerEffect(
-                duration: 1200.ms,
-                color: Colors.white.withOpacity(0.5),
-              ),
-              BoxShadowEffect(
-                duration: 800.ms,
-              ),
-            ],
-          ],
-          child: FloatingActionButton.extended(
-            backgroundColor: primaryColor,
-            foregroundColor: Colors.white,
-            onPressed: () async {
-              if (khatmaInactive) {
-                await _startNewKhatma();
-                await _loadKhatmaState();
-                await _continueKhatma();
-                return;
-              }
+        floatingActionButton: isSearching
+            ? null
+            : Animate(
+                effects: [
+                  if (_isFabHighlighted) ...[
+                    ScaleEffect(
+                      begin: const Offset(1, 1),
+                      end: const Offset(1.1, 1.1),
+                      duration: 600.ms,
+                      curve: Curves.easeInOut,
+                    ),
+                    ShimmerEffect(
+                      duration: 1200.ms,
+                      color: Colors.white.withOpacity(0.5),
+                    ),
+                    BoxShadowEffect(
+                      duration: 800.ms,
+                    ),
+                  ],
+                ],
+                child: FloatingActionButton.extended(
+                  backgroundColor: primaryColor,
+                  foregroundColor: Colors.white,
+                  onPressed: () async {
+                    if (khatmaInactive) {
+                      await _startNewKhatma();
+                      await _loadKhatmaState();
+                      await _continueKhatma();
+                      return;
+                    }
 
-              if (khatmaActive) {
-                await _setKhatmaState('paused');
-                await _loadKhatmaState();
-                return;
-              }
+                    if (khatmaActive) {
+                      await _setKhatmaState('paused');
+                      await _loadKhatmaState();
+                      return;
+                    }
 
-              if (khatmaPaused) {
-                await _setKhatmaState('active');
-                await _loadKhatmaState();
-                await _continueKhatma();
-                return;
-              }
-            },
-            icon: Icon(fabIcon),
-            label: Text(fabLabel,
-                style: TextStyle(
-                    fontFamily: fontFamily, fontWeight: FontWeight.bold)),
-          ),
-        ),
+                    if (khatmaPaused) {
+                      await _setKhatmaState('active');
+                      await _loadKhatmaState();
+                      await _continueKhatma();
+                      return;
+                    }
+                  },
+                  icon: Icon(fabIcon),
+                  label: Text(fabLabel,
+                      style: TextStyle(
+                          fontFamily: fontFamily, fontWeight: FontWeight.bold)),
+                ),
+              ),
       ),
     );
   }
 
   @override
   void dispose() {
+    Globals.routeObserver.unsubscribe(this);
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();

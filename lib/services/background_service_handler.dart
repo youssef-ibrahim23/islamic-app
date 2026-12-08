@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'app_logger.dart';
 import 'notification_scheduler_service.dart';
 import 'prayer_time_calculation_service.dart';
+import 'unified_prayer_scheduler.dart';
 
 class BackgroundServiceHandler {
   static const MethodChannel _channel =
@@ -91,8 +92,8 @@ class BackgroundServiceHandler {
       // Clear cached prayer times (new day)
       PrayerTimeCalculationService.clearCache();
 
-      // Reschedule next prayer
-      await NotificationSchedulerService.scheduleNextPrayer();
+      // Reschedule all prayers for today (including native TTS reminders)
+      await UnifiedPrayerScheduler.scheduleAllPrayersForToday();
 
       AppLogger.log(
           '[BackgroundServiceHandler] Date change reschedule completed');

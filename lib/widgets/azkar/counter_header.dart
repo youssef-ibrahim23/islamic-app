@@ -6,14 +6,14 @@ class CounterHeader extends StatelessWidget {
   final int index;
   final int current;
   final int total;
-  final int completed;
+  final bool isBrowseMode;
 
   const CounterHeader({
     Key? key,
     required this.index,
     required this.current,
     required this.total,
-    required this.completed,
+    required this.isBrowseMode,
   }) : super(key: key);
 
   @override
@@ -27,11 +27,13 @@ class CounterHeader extends StatelessWidget {
               ? 'Repeat $current/$total times'
               : 'كرر ${Globals.toArabicNumber(current.toString())}/${Globals.toArabicNumber(total.toString())} مرة',
         ),
-        CustomChip(
-          label: Globals.languageState!
-              ? 'Completed: $completed ${completed == 1 ? 'time' : 'times'}'
-              : 'تمت: ${Globals.toArabicNumber(completed.toString())} ${completed == 1 ? 'مرة' : 'مرات'}',
-        ),
+        if (isBrowseMode)
+          CustomChip(
+            icon: Icons.visibility,
+            label: Globals.languageState!
+                ? 'Browse Mode'
+                : 'وضع القراءة',
+          ),
       ],
     );
   }

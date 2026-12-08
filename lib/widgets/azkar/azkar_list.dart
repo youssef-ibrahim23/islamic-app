@@ -51,10 +51,10 @@ class _AzkarListState extends State<AzkarList> {
     for (int i = 0; i < widget.azkarList.length; i++) {
       final azkar = widget.azkarList[i];
       final count = int.tryParse(azkar.count) ?? 1;
-      final displayCount = count == 1 ? 3 : count;
 
-      Globals.currentCounts[widget.category]![i] ??=
-          AzkarService.loadCurrentCount(widget.category, i, displayCount);
+      // Always initialize current count to total count on first load
+      // This ensures current count matches total count when page is opened
+      Globals.currentCounts[widget.category]![i] = count;
 
       final savedCompletion =
           AzkarService.loadCompletionCount(widget.category, i);
@@ -64,7 +64,7 @@ class _AzkarListState extends State<AzkarList> {
       Globals.azkarCardLocked[widget.category]![i] = isLocked;
 
       print(
-          '📥 Init card $i: isLocked=$isLocked, completion=$savedCompletion, current=${Globals.currentCounts[widget.category]![i]}');
+          '📥 Init card $i: isLocked=$isLocked, completion=$savedCompletion, current=${Globals.currentCounts[widget.category]![i]}, total=$count');
     }
 
     print(
@@ -86,7 +86,7 @@ class _AzkarListState extends State<AzkarList> {
         title: isEnglish ? 'New Day!' : 'يوم جديد!',
         content: isEnglish
             ? 'A new day has begun! All azkar counters have been reset. Complete your azkar today to earn rewards.'
-            : 'بدأ يوم جديد! تم إعادة تعيين جميع عدادات الأذكار. أكمل أذكارك اليوم لكسب المكافآت.',
+            : 'بدأ يوم جديد! تم إعادة تعيين جميع عدادات الأذكار. أكمل أذكارك اليوم لكسب البركات.',
         buttonText: isEnglish ? 'Let\'s Start!' : 'لنبدأ!',
       );
 
@@ -289,7 +289,6 @@ class _AzkarListState extends State<AzkarList> {
       itemBuilder: (context, index) {
         final azkar = widget.azkarList[index];
         final count = int.tryParse(azkar.count) ?? 1;
-        final displayCount = count == 1 ? 3 : count;
 
         return Column(
           children: [
@@ -297,7 +296,7 @@ class _AzkarListState extends State<AzkarList> {
               category: widget.category,
               index: index,
               azkar: azkar,
-              count: displayCount,
+              count: count,
               onChanged: () {
                 setState(() {});
                 _checkAndShowCompletionDialogIfNeeded();

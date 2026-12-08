@@ -10,6 +10,7 @@ import 'app_logger.dart';
 import 'permission_manager.dart';
 import 'prayer_time_calculation_service.dart';
 import 'notification_constants.dart';
+import 'unified_prayer_scheduler.dart';
 import '../globals.dart';
 
 class NotificationSchedulerService {
@@ -524,8 +525,8 @@ class NotificationSchedulerService {
       await initialize();
       await PrayerTimeCalculationService.initializeTimezone();
 
-      // Schedule next prayer
-      await scheduleNextPrayer();
+      // Schedule all prayers for today (including native TTS reminders)
+      await UnifiedPrayerScheduler.scheduleAllPrayersForToday();
 
       AppLogger.log(
           '[NotificationSchedulerService] Boot rescheduling completed');
@@ -547,8 +548,8 @@ class NotificationSchedulerService {
       // Reinitialize timezone
       await PrayerTimeCalculationService.initializeTimezone();
 
-      // Reschedule next prayer
-      await scheduleNextPrayer();
+      // Reschedule all prayers for today (including native TTS reminders)
+      await UnifiedPrayerScheduler.scheduleAllPrayersForToday();
 
       AppLogger.log(
           '[NotificationSchedulerService] Timezone change rescheduling completed');

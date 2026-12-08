@@ -1,0 +1,277 @@
+{
+  "months": [
+    {
+      "month": 1,
+      "nameAr": "محرم",
+      "nameEn": "Muharram",
+      "events": [
+        {
+          "days": "1",
+          "titleAr": "بداية السنة الهجرية",
+          "titleEn": "Beginning of the Hijri Year",
+          "descAr": "بداية العام الهجري وأول شهور السنة. هذا تاريخ لبداية التقويم الهجري، ولا يثبت تخصيصه بعبادة معينة.",
+          "descEn": "The beginning of the Hijri calendar year. This is a calendar occasion; no specific act of worship is established for this date."
+        },
+        {
+          "days": "9-10",
+          "titleAr": "تاسوعاء وعاشوراء",
+          "titleEn": "Tasu'a and Ashura",
+          "descAr": "اليوم العاشر من محرم هو يوم عاشوراء، ويُستحب صيامه. ويُستحب صيام اليوم التاسع معه، أو اليوم الحادي عشر، مخالفةً لليهود.",
+          "descEn": "The 10th of Muharram is Ashura, and fasting it is recommended. It is also recommended to fast the 9th with it, or the 11th, to distinguish the practice."
+        },
+        {
+          "days": "13-15",
+          "titleAr": "الأيام البيض",
+          "titleEn": "The White Days",
+          "descAr": "الأيام البيض هي 13 و14 و15 من الشهر الهجري، ويُستحب صيامها. في ذي الحجة يُستثنى اليوم 13 لأنه من أيام التشريق التي لا يجوز صيامها.",
+          "descEn": "The White Days are the 13th, 14th, and 15th of each Hijri month. Fasting them is recommended. In Dhul-Hijjah, the 13th is excluded because it is a Day of Tashreeq, when fasting is prohibited."
+        }
+      ]
+    },
+    {
+      "month": 2,
+      "nameAr": "صفر",
+      "nameEn": "Safar",
+      "events": [
+        {
+          "days": "13-15",
+          "titleAr": "الأيام البيض",
+          "titleEn": "The White Days",
+          "descAr": "الأيام البيض هي 13 و14 و15 من الشهر الهجري، ويُستحب صيامها. في ذي الحجة يُستثنى اليوم 13 لأنه من أيام التشريق التي لا يجوز صيامها.",
+          "descEn": "The White Days are the 13th, 14th, and 15th of each Hijri month. Fasting them is recommended. In Dhul-Hijjah, the 13th is excluded because it is a Day of Tashreeq, when fasting is prohibited."
+        }
+      ]
+    },
+    {
+      "month": 3,
+      "nameAr": "ربيع الأول",
+      "nameEn": "Rabi' al-Awwal",
+      "events": [
+        {
+          "days": "12",
+          "titleAr": "ذكرى المولد النبوي (تاريخ مشهور)",
+          "titleEn": "Mawlid (Commonly Observed Date)",
+          "descAr": "يوافق هذا اليوم التاريخ المشهور للاحتفاء بالمولد النبوي في بعض البلدان، لكن تاريخ المولد محل خلاف بين المؤرخين. يمكن استثمار المناسبة في قراءة السيرة والصلاة على النبي ﷺ دون اعتقاد أن لهذا اليوم عبادة مخصوصة ثابتة.",
+          "descEn": "This is a commonly observed date for commemorating the Prophet's birth in some communities, though historians differ about the exact date. It may be used to study the Seerah and send blessings upon the Prophet ﷺ; no special worship for this date is established by consensus."
+        },
+        {
+          "days": "13-15",
+          "titleAr": "الأيام البيض",
+          "titleEn": "The White Days",
+          "descAr": "الأيام البيض هي 13 و14 و15 من الشهر الهجري، ويُستحب صيامها. في ذي الحجة يُستثنى اليوم 13 لأنه من أيام التشريق التي لا يجوز صيامها.",
+          "descEn": "The White Days are the 13th, 14th, and 15th of each Hijri month. Fasting them is recommended. In Dhul-Hijjah, the 13th is excluded because it is a Day of Tashreeq, when fasting is prohibited."
+        }
+      ]
+    },
+    {
+      "month": 4,
+      "nameAr": "ربيع الثاني",
+      "nameEn": "Rabi' al-Thani",
+      "events": [
+        {
+          "days": "13-15",
+          "titleAr": "الأيام البيض",
+          "titleEn": "The White Days",
+          "descAr": "الأيام البيض هي 13 و14 و15 من الشهر الهجري، ويُستحب صيامها. في ذي الحجة يُستثنى اليوم 13 لأنه من أيام التشريق التي لا يجوز صيامها.",
+          "descEn": "The White Days are the 13th, 14th, and 15th of each Hijri month. Fasting them is recommended. In Dhul-Hijjah, the 13th is excluded because it is a Day of Tashreeq, when fasting is prohibited."
+        }
+      ]
+    },
+    {
+      "month": 5,
+      "nameAr": "جمادى الأولى",
+      "nameEn": "Jumada al-Ula",
+      "events": [
+        {
+          "days": "13-15",
+          "titleAr": "الأيام البيض",
+          "titleEn": "The White Days",
+          "descAr": "الأيام البيض هي 13 و14 و15 من الشهر الهجري، ويُستحب صيامها. في ذي الحجة يُستثنى اليوم 13 لأنه من أيام التشريق التي لا يجوز صيامها.",
+          "descEn": "The White Days are the 13th, 14th, and 15th of each Hijri month. Fasting them is recommended. In Dhul-Hijjah, the 13th is excluded because it is a Day of Tashreeq, when fasting is prohibited."
+        }
+      ]
+    },
+    {
+      "month": 6,
+      "nameAr": "جمادى الثاني",
+      "nameEn": "Jumada al-Akhirah",
+      "events": [
+        {
+          "days": "13-15",
+          "titleAr": "الأيام البيض",
+          "titleEn": "The White Days",
+          "descAr": "الأيام البيض هي 13 و14 و15 من الشهر الهجري، ويُستحب صيامها. في ذي الحجة يُستثنى اليوم 13 لأنه من أيام التشريق التي لا يجوز صيامها.",
+          "descEn": "The White Days are the 13th, 14th, and 15th of each Hijri month. Fasting them is recommended. In Dhul-Hijjah, the 13th is excluded because it is a Day of Tashreeq, when fasting is prohibited."
+        }
+      ]
+    },
+    {
+      "month": 7,
+      "nameAr": "رجب",
+      "nameEn": "Rajab",
+      "events": [
+        {
+          "days": "27",
+          "titleAr": "الإسراء والمعراج (التاريخ المشهور)",
+          "titleEn": "Isra' and Mi'raj (Commonly Cited Date)",
+          "descAr": "يُشتهر عند كثير من الناس ربط الإسراء والمعراج بليلة 27 رجب، لكن تحديد الليلة بهذا التاريخ غير ثابت بدليل قطعي، ولا يثبت تخصيصها بعبادة معينة. تذكّر معجزة الإسراء والمعراج وما فيها من دروس إيمانية.",
+          "descEn": "Many people associate Isra' and Mi'raj with the 27th of Rajab, but this exact date is not established with definitive evidence, and no specific worship is prescribed for it. The occasion can prompt reflection on the event and its spiritual lessons."
+        },
+        {
+          "days": "13-15",
+          "titleAr": "الأيام البيض",
+          "titleEn": "The White Days",
+          "descAr": "الأيام البيض هي 13 و14 و15 من الشهر الهجري، ويُستحب صيامها. في ذي الحجة يُستثنى اليوم 13 لأنه من أيام التشريق التي لا يجوز صيامها.",
+          "descEn": "The White Days are the 13th, 14th, and 15th of each Hijri month. Fasting them is recommended. In Dhul-Hijjah, the 13th is excluded because it is a Day of Tashreeq, when fasting is prohibited."
+        }
+      ]
+    },
+    {
+      "month": 8,
+      "nameAr": "شعبان",
+      "nameEn": "Sha'ban",
+      "events": [
+        {
+          "days": "15",
+          "titleAr": "ليلة النصف من شعبان",
+          "titleEn": "Mid-Sha'ban",
+          "descAr": "ليلة النصف من شعبان محل خلاف بين العلماء في فضلها وما ورد فيها. لا ينبغي الجزم بصحة كل ما يُتداول عنها أو تخصيصها بطقوس لم تثبت. ويُستحب الإكثار من الطاعات عمومًا.",
+          "descEn": "Scholars differ regarding the virtue and reports related to the middle night of Sha'ban. Not every popular claim about it is established, and unverified special rituals should not be treated as prescribed. Good deeds are encouraged throughout the year."
+        },
+        {
+          "days": "13-15",
+          "titleAr": "الأيام البيض",
+          "titleEn": "The White Days",
+          "descAr": "الأيام البيض هي 13 و14 و15 من الشهر الهجري، ويُستحب صيامها. في ذي الحجة يُستثنى اليوم 13 لأنه من أيام التشريق التي لا يجوز صيامها.",
+          "descEn": "The White Days are the 13th, 14th, and 15th of each Hijri month. Fasting them is recommended. In Dhul-Hijjah, the 13th is excluded because it is a Day of Tashreeq, when fasting is prohibited."
+        }
+      ]
+    },
+    {
+      "month": 9,
+      "nameAr": "رمضان",
+      "nameEn": "Ramadan",
+      "events": [
+        {
+          "days": "1",
+          "titleAr": "بداية شهر رمضان",
+          "titleEn": "Beginning of Ramadan",
+          "descAr": "بداية شهر رمضان، شهر الصيام والقرآن. يبدأ الشهر بثبوت رؤية الهلال أو بإكمال شعبان ثلاثين يومًا. يُشرع الصيام والقيام وتلاوة القرآن والصدقة.",
+          "descEn": "The beginning of Ramadan, the month of fasting and the Quran. It starts with the confirmed sighting of the crescent or completion of Sha'ban as thirty days. Fasting, night prayer, Quran recitation, and charity are prescribed."
+        },
+        {
+          "days": "21-30",
+          "titleAr": "العشر الأواخر من رمضان",
+          "titleEn": "The Last Ten Nights of Ramadan",
+          "descAr": "تبدأ العشر الأواخر من ليلة 21 رمضان، ويُستحب الاجتهاد فيها بالقيام والدعاء وتلاوة القرآن والاعتكاف لمن تيسر له.",
+          "descEn": "The last ten nights begin on the night preceding the 21st of Ramadan. It is recommended to devote extra effort to prayer, supplication, Quran recitation, and i'tikaf where possible."
+        },
+        {
+          "days": "21-30",
+          "titleAr": "تحرّي ليلة القدر",
+          "titleEn": "Seeking Laylat al-Qadr",
+          "descAr": "ليلة القدر في العشر الأواخر من رمضان، ويُرجى تحريها في الليالي الوترية خاصةً، لكنها ليست محددة دائمًا بليلة 27؛ لذلك يُستحب الاجتهاد في جميع العشر الأواخر.",
+          "descEn": "Laylat al-Qadr is sought during the last ten nights of Ramadan, especially the odd-numbered nights. It is not definitively fixed to the 27th, so worship throughout all of the last ten nights is encouraged."
+        }
+      ]
+    },
+    {
+      "month": 10,
+      "nameAr": "شوال",
+      "nameEn": "Shawwal",
+      "events": [
+        {
+          "days": "1",
+          "titleAr": "عيد الفطر",
+          "titleEn": "Eid al-Fitr",
+          "descAr": "أول أيام شوال وعيد الفطر بعد إتمام صيام رمضان. تُشرع صلاة العيد والتكبير وإظهار الفرح، وتُخرج زكاة الفطر قبل صلاة العيد.",
+          "descEn": "The first day of Shawwal and Eid al-Fitr, marking the completion of Ramadan. Eid prayer, takbeer, and celebration are prescribed. Zakat al-Fitr should be given before the Eid prayer."
+        },
+        {
+          "days": "2-30",
+          "titleAr": "صيام ستة أيام من شوال",
+          "titleEn": "Six Days of Shawwal",
+          "descAr": "يُستحب صيام ستة أيام من شوال بعد يوم العيد. يمكن صيامها متتابعة أو متفرقة خلال الشهر، ولا يشترط أن تكون من اليوم الثاني إلى السابع تحديدًا.",
+          "descEn": "Fasting six days of Shawwal is recommended after Eid. They may be fasted consecutively or separately during the month; they do not have to be the 2nd through 7th specifically."
+        },
+        {
+          "days": "13-15",
+          "titleAr": "الأيام البيض",
+          "titleEn": "The White Days",
+          "descAr": "الأيام البيض هي 13 و14 و15 من الشهر الهجري، ويُستحب صيامها. في ذي الحجة يُستثنى اليوم 13 لأنه من أيام التشريق التي لا يجوز صيامها.",
+          "descEn": "The White Days are the 13th, 14th, and 15th of each Hijri month. Fasting them is recommended. In Dhul-Hijjah, the 13th is excluded because it is a Day of Tashreeq, when fasting is prohibited."
+        }
+      ]
+    },
+    {
+      "month": 11,
+      "nameAr": "ذو القعدة",
+      "nameEn": "Dhul-Qa'dah",
+      "events": [
+        {
+          "days": "1",
+          "titleAr": "بداية شهر من الأشهر الحرم",
+          "titleEn": "Beginning of a Sacred Month",
+          "descAr": "ذو القعدة أحد الأشهر الحرم الأربعة. يُستحب اجتناب الظلم والمعاصي والإكثار من الطاعات في جميع الأوقات.",
+          "descEn": "Dhul-Qa'dah is one of the four sacred months. Muslims should avoid wrongdoing and increase good deeds at all times."
+        },
+        {
+          "days": "13-15",
+          "titleAr": "الأيام البيض",
+          "titleEn": "The White Days",
+          "descAr": "الأيام البيض هي 13 و14 و15 من الشهر الهجري، ويُستحب صيامها. في ذي الحجة يُستثنى اليوم 13 لأنه من أيام التشريق التي لا يجوز صيامها.",
+          "descEn": "The White Days are the 13th, 14th, and 15th of each Hijri month. Fasting them is recommended. In Dhul-Hijjah, the 13th is excluded because it is a Day of Tashreeq, when fasting is prohibited."
+        }
+      ]
+    },
+    {
+      "month": 12,
+      "nameAr": "ذو الحجة",
+      "nameEn": "Dhul-Hijjah",
+      "events": [
+        {
+          "days": "1-10",
+          "titleAr": "العشر الأوائل من ذي الحجة",
+          "titleEn": "The First Ten Days of Dhul-Hijjah",
+          "descAr": "أيام فاضلة يُستحب فيها الإكثار من الأعمال الصالحة، مثل الذكر والتكبير والصدقة والصيام لغير الحاج، مع مراعاة أحكام يوم النحر وأيام التشريق.",
+          "descEn": "These are virtuous days in which good deeds are especially encouraged, including remembrance, takbeer, charity, and fasting for those not performing Hajj, while observing the rulings of Eid and the Days of Tashreeq."
+        },
+        {
+          "days": "8",
+          "titleAr": "يوم التروية",
+          "titleEn": "Yawm al-Tarwiyah",
+          "descAr": "اليوم الثامن من ذي الحجة، وهو من أيام مناسك الحج؛ يتوجه الحجاج إلى منى. لا يُنسب إلى هذا اليوم صيام مخصوص ثابت لغير الحاج.",
+          "descEn": "The 8th of Dhul-Hijjah, when Hajj pilgrims proceed to Mina. No specific established fast for non-pilgrims is associated with this day."
+        },
+        {
+          "days": "9",
+          "titleAr": "يوم عرفة",
+          "titleEn": "Day of Arafah",
+          "descAr": "اليوم التاسع من ذي الحجة، وهو يوم الوقوف بعرفة للحجاج. يُستحب لغير الحاج صيامه، وقد ورد أن صيامه يكفّر ذنوب السنة الماضية والباقية.",
+          "descEn": "The 9th of Dhul-Hijjah, when pilgrims stand at Arafah. Fasting is recommended for those not performing Hajj; it is reported to expiate the sins of the previous and coming year."
+        },
+        {
+          "days": "10",
+          "titleAr": "عيد الأضحى ويوم النحر",
+          "titleEn": "Eid al-Adha",
+          "descAr": "العاشر من ذي الحجة، يوم عيد الأضحى ويوم النحر. تُشرع صلاة العيد والأضحية لمن تيسرت له وفق أحكامها، ويحرم صيام هذا اليوم.",
+          "descEn": "The 10th of Dhul-Hijjah, Eid al-Adha and the Day of Sacrifice. Eid prayer and the prescribed sacrifice for those able are observed; fasting this day is prohibited."
+        },
+        {
+          "days": "11-13",
+          "titleAr": "أيام التشريق",
+          "titleEn": "Days of Tashreeq",
+          "descAr": "الأيام 11 و12 و13 من ذي الحجة، وهي أيام أكل وشرب وذكر لله، ويحرم صيامها لغير الحاج المتمتع أو القارن الذي لم يجد الهدي وفق التفصيل الفقهي.",
+          "descEn": "The 11th, 12th, and 13th of Dhul-Hijjah are days of eating, drinking, and remembering Allah. Fasting is prohibited, except for the specific Hajj exception concerning pilgrims unable to offer a sacrifice."
+        },
+        {
+          "days": "14-15",
+          "titleAr": "الأيام البيض",
+          "titleEn": "The White Days",
+          "descAr": "الأيام البيض هي 13 و14 و15 من الشهر الهجري، ويُستحب صيامها. في ذي الحجة يُستثنى اليوم 13 لأنه من أيام التشريق التي لا يجوز صيامها.",
+          "descEn": "The White Days are the 13th, 14th, and 15th of each Hijri month. Fasting them is recommended. In Dhul-Hijjah, the 13th is excluded because it is a Day of Tashreeq, when fasting is prohibited."
+        }
+      ]
+    }
+  ]
+}

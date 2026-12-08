@@ -6,8 +6,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'notification_constants.dart';
 import 'prayer_time_calculation_service.dart';
 import 'app_logger.dart';
+import 'tts_service.dart';
 import '../globals.dart';
 import 'dart:async';
+import 'dart:io' show Platform;
+import 'package:flutter/services.dart';
 
 /// Unified prayer scheduling service using only Flutter
 class UnifiedPrayerScheduler {
@@ -19,6 +22,9 @@ class UnifiedPrayerScheduler {
       Duration(minutes: 30); // Check every 30 minutes
   static const Duration _autoScheduleDelay =
       Duration(minutes: 5); // Auto-schedule 5 minutes after prayer
+
+  static const String _prayerReminderChannelName = 'com.youssef.islamic_app/prayer_reminder';
+  static const MethodChannel _prayerReminderChannel = MethodChannel(_prayerReminderChannelName);
 
   static int _dayOfYear(DateTime date) {
     final startOfYear = DateTime(date.year, 1, 1);
@@ -74,10 +80,322 @@ class UnifiedPrayerScheduler {
         showBadge: true,
       );
 
+      final prayerReminderChannel = const AndroidNotificationChannel(
+        NotificationConstants.prayerReminderChannel,
+        NotificationConstants.prayerReminderChannelName,
+        description: NotificationConstants.prayerReminderChannelDescription,
+        importance: Importance.high,
+        enableVibration: true,
+        playSound: true,
+        ledColor: Color(0xFF0D47A1),
+        enableLights: true,
+        showBadge: true,
+      );
+
       await androidPlugin.createNotificationChannel(prayerChannel);
-      AppLogger.log('[UnifiedPrayerScheduler] Prayer channel created');
+      await androidPlugin.createNotificationChannel(prayerReminderChannel);
+      AppLogger.log('[UnifiedPrayerScheduler] Prayer channels created');
     } catch (e) {
       AppLogger.log('[UnifiedPrayerScheduler] Error creating channels: $e');
+    }
+  }
+
+  /// Schedule test TTS reminder notification at 2:10 PM today
+  static Timer? _testTTSTimer;
+  
+  static Future<void> scheduleTestTTSReminder() async {
+    try {
+      if (_notificationsPlugin == null) {
+        AppLogger.log('[UnifiedPrayerScheduler] Plugin not initialized');
+        return;
+      }
+
+      // Cancel any existing test timer
+      _testTTSTimer?.cancel();
+
+      final now = DateTime.now();
+      final testTime = DateTime(now.year, now.month, now.day, now.hour, now.minute + 1, now.second);
+      
+      // If test time has passed, schedule for 1 minute from now
+      final scheduledTime = testTime.isAfter(now) 
+          ? testTime 
+          : DateTime(now.year, now.month, now.day, now.hour, now.minute + 1);
+
+      final timeUntilTest = scheduledTime.difference(now);
+
+      AppLogger.log('[UnifiedPrayerScheduler] Scheduling test TTS reminder for: $scheduledTime');
+      AppLogger.log('[UnifiedPrayerScheduler] Time until test: ${timeUntilTest.inMinutes} minutes');
+
+      // Schedule background timer to trigger TTS at the exact time
+      _testTTSTimer = Timer(timeUntilTest, () async {
+        AppLogger.log('[UnifiedPrayerScheduler] 🧪 Test TTS timer triggered!');
+        
+        // Speak the test reminder automatically
+        await TTSService.speakTestReminder();
+        
+        // Show notification
+        await _showTestNotification();
+      });
+
+      // Also schedule the notification for the same time (as backup)
+      final tzScheduledTime = tz.TZDateTime.from(scheduledTime, tz.local);
+
+      // Cancel any existing test notification
+      await _notificationsPlugin!.cancel(id: 999999);
+
+      // Android notification details
+      const androidDetails = AndroidNotificationDetails(
+        NotificationConstants.prayerReminderChannel,
+        NotificationConstants.prayerReminderChannelName,
+        channelDescription: NotificationConstants.prayerReminderChannelDescription,
+        importance: Importance.high,
+        priority: Priority.high,
+        playSound: true,
+        autoCancel: true,
+        color: Color(0xFF0D47A1),
+        largeIcon: DrawableResourceAndroidBitmap('@mipmap/ic_launcher'),
+      );
+
+      // iOS notification details
+      const iosDetails = DarwinNotificationDetails(
+        presentSound: true,
+      );
+
+      await _notificationsPlugin!.zonedSchedule(
+        id: 999999, // Unique test ID
+        title: 'اختبار تذكير الصلاة ⏰',
+        body: 'هذا اختبار للتذكير بالصلاة',
+        scheduledDate: tzScheduledTime,
+        notificationDetails: const NotificationDetails(
+          android: androidDetails,
+          iOS: iosDetails,
+        ),
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        payload: 'test_tts_reminder',
+      );
+
+      AppLogger.log('[UnifiedPrayerScheduler] ✅ Test TTS reminder scheduled successfully');
+    } catch (e) {
+      AppLogger.log('[UnifiedPrayerScheduler] ❌ Error scheduling test TTS reminder: $e');
+    }
+  }
+  
+  /// Show test notification manually
+  static Future<void> _showTestNotification() async {
+    try {
+      if (_notificationsPlugin == null) return;
+
+      const androidDetails = AndroidNotificationDetails(
+        NotificationConstants.prayerReminderChannel,
+        NotificationConstants.prayerReminderChannelName,
+        channelDescription: NotificationConstants.prayerReminderChannelDescription,
+        importance: Importance.high,
+        priority: Priority.high,
+        playSound: true,
+        autoCancel: true,
+        color: Color(0xFF0D47A1),
+        largeIcon: DrawableResourceAndroidBitmap('@mipmap/ic_launcher'),
+      );
+
+      const iosDetails = DarwinNotificationDetails(
+        presentSound: true,
+      );
+
+      await _notificationsPlugin!.show(
+        id: 999999,
+        title: 'اختبار تذكير الصلاة ⏰',
+        body: 'هذا اختبار للتذكير بالصلاة',
+        notificationDetails: const NotificationDetails(
+          android: androidDetails,
+          iOS: iosDetails,
+        ),
+        payload: 'test_tts_reminder',
+      );
+
+      AppLogger.log('[UnifiedPrayerScheduler] ✅ Test notification shown');
+    } catch (e) {
+      AppLogger.log('[UnifiedPrayerScheduler] ❌ Error showing test notification: $e');
+    }
+  }
+
+  /// Schedule test notification through the native Android path
+  /// (AlarmManager + native TTS) — verifies sound works while the app is killed
+  static Future<void> scheduleTestNativePrayerReminder() async {
+    try {
+      final triggerTime = DateTime.now().add(const Duration(minutes: 2));
+
+      AppLogger.log('[UnifiedPrayerScheduler] 🧪 Scheduling native test reminder for: $triggerTime');
+
+      await _prayerReminderChannel.invokeMethod('schedulePrayerReminder', {
+        'triggerTime': triggerTime.millisecondsSinceEpoch,
+        'prayerName': 'Test',
+        'prayerNameArabic': 'اختبار',
+        'isEnglish': false,
+      });
+
+      AppLogger.log('[UnifiedPrayerScheduler] ✅ Native test reminder scheduled');
+    } catch (e) {
+      AppLogger.log('[UnifiedPrayerScheduler] ❌ Error scheduling native test reminder: $e');
+    }
+  }
+
+  /// Schedule test prayer notification with azan sound (1 minute after test reminder)
+  static Future<void> scheduleTestPrayerWithAzan() async {
+    try {
+      if (_notificationsPlugin == null) {
+        AppLogger.log('[UnifiedPrayerScheduler] Plugin not initialized');
+        return;
+      }
+
+      final triggerTime = DateTime.now().add(const Duration(minutes: 3)); // 1 minute after test reminder
+
+      AppLogger.log('[UnifiedPrayerScheduler] 🕌 Scheduling test prayer with azan for: $triggerTime');
+
+      // Cancel any existing test prayer notification
+      await _notificationsPlugin!.cancel(id: 999998);
+
+      // Android notification details with azan sound
+      const androidDetails = AndroidNotificationDetails(
+        NotificationConstants.prayerChannel,
+        NotificationConstants.prayerChannelName,
+        channelDescription: NotificationConstants.prayerChannelDescription,
+        importance: Importance.max,
+        priority: Priority.high,
+        playSound: true,
+        sound: RawResourceAndroidNotificationSound('azan'),
+        autoCancel: true,
+        color: Color(0xFF0D47A1),
+        largeIcon: DrawableResourceAndroidBitmap('@mipmap/ic_launcher'),
+        styleInformation: BigTextStyleInformation(
+          'حان الآن وقت صلاة الظهر',
+          contentTitle: 'وقت الصلاة 🕌',
+          htmlFormatBigText: true,
+          summaryText: 'انقر لفتح التطبيق',
+        ),
+      );
+
+      // iOS notification details
+      const iosDetails = DarwinNotificationDetails(
+        presentSound: true,
+        sound: 'azan.mp3',
+        categoryIdentifier: 'prayer_category',
+        threadIdentifier: 'prayer_notifications',
+      );
+
+      final tzScheduledTime = tz.TZDateTime.from(triggerTime, tz.local);
+
+      await _notificationsPlugin!.zonedSchedule(
+        id: 999998, // Unique test prayer ID
+        title: 'وقت الصلاة 🕌',
+        body: 'حان الآن وقت صلاة الظهر',
+        scheduledDate: tzScheduledTime,
+        notificationDetails: const NotificationDetails(
+          android: androidDetails,
+          iOS: iosDetails,
+        ),
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        payload: 'test_prayer_azan',
+      );
+
+      AppLogger.log('[UnifiedPrayerScheduler] ✅ Test prayer with azan scheduled successfully');
+    } catch (e) {
+      AppLogger.log('[UnifiedPrayerScheduler] ❌ Error scheduling test prayer with azan: $e');
+    }
+  }
+
+  /// Schedule prayer reminder using native Android TTS (works even when app is killed)
+  static Future<void> _scheduleNativePrayerReminder(
+      String prayerName, tz.TZDateTime reminderTime, bool isEnglish) async {
+    try {
+      final prayerNameArabic = NotificationConstants.prayerNamesArabic[prayerName] ?? prayerName;
+      final triggerTimeMillis = reminderTime.millisecondsSinceEpoch;
+
+      AppLogger.log('[UnifiedPrayerScheduler] 📱 Scheduling native TTS reminder for $prayerName at $reminderTime');
+
+      await _prayerReminderChannel.invokeMethod('schedulePrayerReminder', {
+        'triggerTime': triggerTimeMillis,
+        'prayerName': prayerName,
+        'prayerNameArabic': prayerNameArabic,
+        'isEnglish': isEnglish,
+      });
+
+      AppLogger.log('[UnifiedPrayerScheduler] ✅ Native TTS reminder scheduled for $prayerName');
+    } catch (e) {
+      AppLogger.log('[UnifiedPrayerScheduler] ❌ Error scheduling native TTS reminder: $e');
+      // Fallback to Flutter notification if native fails
+      await _scheduleFlutterPrayerReminder(prayerName, reminderTime, isEnglish);
+    }
+  }
+
+  /// Cancel native prayer reminder
+  static Future<void> _cancelNativePrayerReminder(String prayerName) async {
+    try {
+      await _prayerReminderChannel.invokeMethod('cancelPrayerReminder', {
+        'prayerName': prayerName,
+      });
+      AppLogger.log('[UnifiedPrayerScheduler] ✅ Native reminder cancelled for $prayerName');
+    } catch (e) {
+      AppLogger.log('[UnifiedPrayerScheduler] ❌ Error cancelling native reminder: $e');
+    }
+  }
+
+  /// Cancel all native prayer reminders
+  static Future<void> cancelAllNativePrayerReminders() async {
+    try {
+      await _prayerReminderChannel.invokeMethod('cancelAllPrayerReminders');
+      AppLogger.log('[UnifiedPrayerScheduler] ✅ All native reminders cancelled');
+    } catch (e) {
+      AppLogger.log('[UnifiedPrayerScheduler] ❌ Error cancelling all native reminders: $e');
+    }
+  }
+
+  /// Fallback Flutter prayer reminder (when native fails)
+  static Future<void> _scheduleFlutterPrayerReminder(
+      String prayerName, tz.TZDateTime reminderTime, bool isEnglish) async {
+    try {
+      final prayerDisplayName =
+          NotificationConstants.getPrayerDisplayName(prayerName, isEnglish);
+
+      final reminderId =
+          _generateUniquePrayerReminderId(prayerName, date: reminderTime);
+
+      // Cancel any existing reminder for this prayer
+      await _cancelExistingPrayerReminder(prayerName, date: reminderTime);
+
+      final androidDetails = AndroidNotificationDetails(
+        NotificationConstants.prayerReminderChannel,
+        NotificationConstants.prayerReminderChannelName,
+        channelDescription: NotificationConstants.prayerReminderChannelDescription,
+        importance: Importance.high,
+        priority: Priority.high,
+        playSound: true,
+        autoCancel: true,
+        color: const Color(0xFF0D47A1),
+        largeIcon: const DrawableResourceAndroidBitmap('@mipmap/ic_launcher'),
+      );
+
+      const iosDetails = DarwinNotificationDetails(
+        presentSound: true,
+      );
+
+      await _notificationsPlugin!.zonedSchedule(
+        id: reminderId,
+        title: isEnglish ? 'Prayer Reminder ⏰' : 'تذكير بالصلاة ⏰',
+        body: isEnglish
+            ? '$prayerDisplayName prayer is approaching'
+            : 'اقتربت صلاة $prayerDisplayName',
+        scheduledDate: reminderTime,
+        notificationDetails: NotificationDetails(
+          android: androidDetails,
+          iOS: iosDetails,
+        ),
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        payload: 'prayer_reminder_$prayerName',
+      );
+
+      AppLogger.log('[UnifiedPrayerScheduler] ✅ Flutter fallback reminder scheduled for $prayerName');
+    } catch (e) {
+      AppLogger.log('[UnifiedPrayerScheduler] ❌ Error scheduling Flutter fallback reminder: $e');
     }
   }
 
@@ -91,8 +409,25 @@ class UnifiedPrayerScheduler {
       AppLogger.log(
           '[UnifiedPrayerScheduler] Prayer notification: $prayerName');
 
+      // Speak prayer time announcement
+      await TTSService.speakPrayerTime(prayerName);
+
       // Schedule next prayer automatically (no user interaction needed)
       await _scheduleNextPrayerAutomatically(prayerName);
+    } else if (response.payload?.startsWith('prayer_reminder_') == true) {
+      final prayerName = response.payload!.replaceFirst('prayer_reminder_', '');
+      AppLogger.log(
+          '[UnifiedPrayerScheduler] Prayer reminder notification: $prayerName');
+
+      // Speak prayer reminder announcement
+      await TTSService.speakPrayerReminder(prayerName);
+
+      // Reminders don't trigger auto-scheduling, just informational
+      AppLogger.log(
+          '[UnifiedPrayerScheduler] Reminder for $prayerName - TTS announcement played');
+    } else if (response.payload == 'test_tts_reminder') {
+      AppLogger.log('[UnifiedPrayerScheduler] Test TTS reminder tapped (TTS already played automatically)');
+      // Don't speak again - it was already spoken by the timer
     }
   }
 
@@ -447,6 +782,11 @@ class UnifiedPrayerScheduler {
         1003, // Asr
         1004, // Maghrib
         1005, // Isha
+        2001, // Fajr reminder
+        2002, // Dhuhr reminder
+        2003, // Asr reminder
+        2004, // Maghrib reminder
+        2005, // Isha reminder
       };
 
       final existingIds = existingNotifications.map((n) => n.id).toSet();
@@ -764,11 +1104,109 @@ class UnifiedPrayerScheduler {
           '🔄 [UnifiedPrayerScheduler] One-time scheduling: Dynamic prayer times');
       AppLogger.log('📱 [UnifiedPrayerScheduler] Payload: prayer_$prayerName');
 
+      // Schedule reminder 10 minutes before prayer
+      await _schedulePrayerReminder(prayerName, prayerTime, isEnglish);
+
       return true;
     } catch (e) {
       AppLogger.log(
           '❌ [UnifiedPrayerScheduler] Error scheduling $prayerName: $e');
       return false;
+    }
+  }
+
+  /// Schedule prayer reminder 10 minutes before prayer time
+  static Future<void> _schedulePrayerReminder(
+      String prayerName, tz.TZDateTime prayerTime, bool isEnglish) async {
+    try {
+      final prayerDisplayName =
+          NotificationConstants.getPrayerDisplayName(prayerName, isEnglish);
+
+      // Calculate reminder time (10 minutes before prayer)
+      final reminderTime = prayerTime.subtract(const Duration(minutes: 10));
+      final now = tz.TZDateTime.now(tz.local);
+
+      // Don't schedule reminder if it's already in the past
+      if (reminderTime.isBefore(now)) {
+        AppLogger.log(
+            '[UnifiedPrayerScheduler] Reminder time for $prayerName is in the past, skipping');
+        return;
+      }
+
+      // Generate unique ID for reminder
+      final reminderId =
+          _generateUniquePrayerReminderId(prayerName, date: prayerTime);
+
+      AppLogger.log(
+          '⏰ [UnifiedPrayerScheduler] Scheduling reminder for $prayerName ($prayerDisplayName)...');
+      AppLogger.log('📅 [UnifiedPrayerScheduler] Reminder time: $reminderTime');
+      AppLogger.log('🔔 [UnifiedPrayerScheduler] Reminder ID: $reminderId');
+
+      // Cancel any existing reminder for this prayer
+      await _cancelExistingPrayerReminder(prayerName, date: prayerTime);
+
+      // On Android the native AlarmManager + TTS reminder is the single source
+      // of truth (works when app is killed). On iOS we use Flutter
+      // zonedSchedule directly.
+      if (Platform.isAndroid) {
+        await _scheduleNativePrayerReminder(prayerName, reminderTime, isEnglish);
+        AppLogger.log('🔊 [UnifiedPrayerScheduler] Native-only reminder for $prayerName');
+        return;
+      }
+
+      // iOS notification details for reminder
+      const iosDetails = DarwinNotificationDetails(
+        presentSound: true,
+        categoryIdentifier: 'prayer_reminder_category',
+        threadIdentifier: 'prayer_reminder_notifications',
+      );
+
+      await _notificationsPlugin!.zonedSchedule(
+        id: reminderId,
+        title: isEnglish ? 'Prayer Reminder ⏰' : 'تذكير بالصلاة ⏰',
+        body: isEnglish
+            ? '$prayerDisplayName prayer is approaching'
+            : 'اقتربت صلاة $prayerDisplayName',
+        scheduledDate: reminderTime,
+        notificationDetails: NotificationDetails(iOS: iosDetails),
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        payload: 'prayer_reminder_$prayerName',
+      );
+
+      final minutesUntilReminder = reminderTime.difference(now).inMinutes;
+
+      AppLogger.log(
+          '✅ [UnifiedPrayerScheduler] Successfully scheduled reminder for $prayerName!');
+      AppLogger.log(
+          '⏱️ [UnifiedPrayerScheduler] Time until reminder: $minutesUntilReminder minutes');
+      AppLogger.log('📱 [UnifiedPrayerScheduler] Payload: prayer_reminder_$prayerName');
+      AppLogger.log('🔊 [UnifiedPrayerScheduler] Native TTS reminder scheduled for $prayerName');
+    } catch (e) {
+      AppLogger.log(
+          '❌ [UnifiedPrayerScheduler] Error scheduling reminder for $prayerName: $e');
+    }
+  }
+
+  /// Generate unique notification ID for prayer reminder (prevents duplicates)
+  static int _generateUniquePrayerReminderId(String prayerName,
+      {DateTime? date}) {
+    final baseId =
+        NotificationConstants.generatePrayerReminderId(prayerName);
+    if (date == null) return baseId;
+    return baseId * 100000 + _dateKey(date);
+  }
+
+  /// Cancel existing prayer reminder notification before scheduling new one
+  static Future<void> _cancelExistingPrayerReminder(String prayerName,
+      {DateTime? date}) async {
+    try {
+      final reminderId = _generateUniquePrayerReminderId(prayerName, date: date);
+      await _notificationsPlugin?.cancel(id: reminderId);
+      AppLogger.log(
+          '[UnifiedPrayerScheduler] Cancelled existing reminder for $prayerName (ID: $reminderId)');
+    } catch (e) {
+      AppLogger.log(
+          '[UnifiedPrayerScheduler] Error cancelling $prayerName reminder: $e');
     }
   }
 
@@ -833,13 +1271,18 @@ class UnifiedPrayerScheduler {
           '[UnifiedPrayerScheduler] Cancelling all prayer notifications...');
 
       final prayerIds = [1001, 1002, 1003, 1004, 1005];
+      final reminderIds = [2001, 2002, 2003, 2004, 2005];
 
       for (final id in prayerIds) {
         await _notificationsPlugin?.cancel(id: id);
       }
 
+      for (final id in reminderIds) {
+        await _notificationsPlugin?.cancel(id: id);
+      }
+
       AppLogger.log(
-          '[UnifiedPrayerScheduler] All prayer notifications cancelled');
+          '[UnifiedPrayerScheduler] All prayer notifications and reminders cancelled');
     } catch (e) {
       AppLogger.log('[UnifiedPrayerScheduler] Error cancelling prayers: $e');
     }
@@ -851,11 +1294,13 @@ class UnifiedPrayerScheduler {
       final notifications =
           await _notificationsPlugin?.pendingNotificationRequests() ?? [];
       final prayerNotifications = notifications
-          .where((n) => n.payload?.startsWith('prayer_') == true)
+          .where((n) =>
+              n.payload?.startsWith('prayer_') == true ||
+              n.payload?.startsWith('prayer_reminder_') == true)
           .toList();
 
       AppLogger.log(
-          '[UnifiedPrayerScheduler] Found ${prayerNotifications.length} pending prayer notifications');
+          '[UnifiedPrayerScheduler] Found ${prayerNotifications.length} pending prayer notifications (including reminders)');
 
       // Log details for debugging
       for (final notification in prayerNotifications) {

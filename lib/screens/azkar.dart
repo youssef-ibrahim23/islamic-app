@@ -26,8 +26,6 @@ class _AzkarPageState extends State<AzkarPage> with TickerProviderStateMixin {
     'تسابيح',
     'أذكار النوم',
     'أذكار الاستيقاظ',
-    'أدعية قرآنية',
-    'أدعية الأنبياء',
   ];
 
   late final bool isEnglish;
@@ -131,8 +129,6 @@ class _AzkarPageState extends State<AzkarPage> with TickerProviderStateMixin {
       isEnglish ? "Praises" : 'تسابيح',
       isEnglish ? "Sleep" : 'أذكار النوم',
       isEnglish ? "Wake Up" : 'أذكار الاستيقاظ',
-      isEnglish ? "Quranic" : 'أدعية قرآنية',
-      isEnglish ? "Prophets" : 'أدعية الأنبياء',
     ];
 
     return tabLabels.map((text) {
@@ -184,7 +180,9 @@ class _AzkarPageState extends State<AzkarPage> with TickerProviderStateMixin {
         final data = snapshot.data!;
 
         return Directionality(
-          textDirection: isEnglish ? TextDirection.ltr : TextDirection.rtl, // ← reverse scroll direction
+          textDirection: isEnglish
+              ? TextDirection.ltr
+              : TextDirection.rtl, // ← reverse scroll direction
           child: TabBarView(
             controller: _tabController,
             children: azkarKeys.map((key) {

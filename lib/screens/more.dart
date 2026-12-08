@@ -204,7 +204,7 @@ class _MoreState extends State<More> {
                                 borderRadius: BorderRadius.circular(20),
                               ),
                               child: Text(
-                                "1.0.1",
+                                "1.0.2",
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.bold,

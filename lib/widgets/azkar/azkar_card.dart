@@ -124,14 +124,12 @@ class _AzkarCardState extends State<AzkarCard>
                       _buildBasmala(),
                       const SizedBox(height: 12),
                     ],
-                    if (widget.count > 1 && !showAsBrowse)
                       CounterHeader(
                         index: widget.index,
                         current: current,
                         total: widget.count,
-                        completed: completed,
+                        isBrowseMode: _isBrowseMode,
                       ),
-                    if (showAsBrowse) _buildBrowseModeHeader(),
                     const SizedBox(height: 8),
                     Directionality(
                       textDirection: TextDirection.rtl,
@@ -256,40 +254,6 @@ class _AzkarCardState extends State<AzkarCard>
               ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildBrowseModeHeader() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: primaryColor.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: primaryColor.withOpacity(0.3),
-          width: 1,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.visibility,
-            color: primaryColor,
-            size: 14,
-          ),
-          const SizedBox(width: 4),
-          Text(
-            Globals.languageState ?? true ? 'Browse Mode' : 'وضع القراءة',
-            style: GoogleFonts.getFont(
-              Globals.languageState ?? true ? 'Roboto' : 'Tajawal',
-              color: primaryColor,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
       ),
     );
   }

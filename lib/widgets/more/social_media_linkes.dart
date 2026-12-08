@@ -23,12 +23,12 @@ class SocialMediaLinksWidget extends StatelessWidget {
       children: [
         const SocialIconWidget(
           icon: FontAwesomeIcons.linkedin,
-          url: 'https://www.linkedin.com/in/youssef-mohamed-052581383/',
+          url: 'https://www.linkedin.com/in/youssef-ibrahim-052581383/',
           color: Color(0xFF0077B5),
         ),
         const SizedBox(width: 50),
 
-        // ✅ Mail button using IconButton
+        // Mail button using IconButton
         const EmailIconWidget(
           email: 'ymohamed2602@gmail.com',
           color: primaryColor,

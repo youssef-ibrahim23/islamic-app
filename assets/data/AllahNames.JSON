@@ -1,0 +1,697 @@
+{
+  "أسماء الله الحسنى": [
+    {
+      "name": "الرَّحْمَنُ",
+      "nameEn": "Ar-Rahman",
+      "meaning": "The Most Gracious",
+      "meaningAr": "الذي يرحم الرحماء رحمة عامة",
+      "reference": "الفتح 14"
+    },
+    {
+      "name": "الرَّحِيمُ",
+      "nameEn": "Ar-Raheem",
+      "meaning": "The Most Merciful",
+      "meaningAr": "الذي يرحم المؤمنين رحمة خاصة",
+      "reference": "الفاتحة 3"
+    },
+    {
+      "name": "الْمَلِكُ",
+      "nameEn": "Al-Malik",
+      "meaning": "The King",
+      "meaningAr": "الذي له الملك كله",
+      "reference": "الحشر 23"
+    },
+    {
+      "name": "الْقُدُّوسُ",
+      "nameEn": "Al-Quddus",
+      "meaning": "The Most Holy",
+      "meaningAr": "المنزه عن العيوب والنقائص",
+      "reference": "الحشر 23"
+    },
+    {
+      "name": "السَّلَامُ",
+      "nameEn": "As-Salam",
+      "meaning": "The Source of Peace",
+      "meaningAr": "الذي سلم من كل عيب",
+      "reference": "الحشر 23"
+    },
+    {
+      "name": "الْمُؤْمِنُ",
+      "nameEn": "Al-Mu'min",
+      "meaning": "The Guardian of Faith",
+      "meaningAr": "الذي صدق عباده في وعده",
+      "reference": "الحشر 23"
+    },
+    {
+      "name": "الْمُهَيْمِنُ",
+      "nameEn": "Al-Muhaymin",
+      "meaning": "The Protector",
+      "meaningAr": "الذي يعلم عباده ويراقبهم",
+      "reference": "الحشر 23"
+    },
+    {
+      "name": "الْعَزِيزُ",
+      "nameEn": "Al-Aziz",
+      "meaning": "The Almighty",
+      "meaningAr": "الذي لا يغالب",
+      "reference": "الحشر 23"
+    },
+    {
+      "name": "الْجَبَّارُ",
+      "nameEn": "Al-Jabbar",
+      "meaning": "The Compeller",
+      "meaningAr": "الذي يجبر الضعيف وينصر المظلوم",
+      "reference": "الحشر 23"
+    },
+    {
+      "name": "الْمُتَكَبِّرُ",
+      "nameEn": "Al-Mutakabbir",
+      "meaning": "The Greatest",
+      "meaningAr": "الذي تكبر عن كل سوء",
+      "reference": "الحشر 23"
+    },
+    {
+      "name": "الْخَالِقُ",
+      "nameEn": "Al-Khaliq",
+      "meaning": "The Creator",
+      "meaningAr": "الذي خلق الخلق من غير مثال",
+      "reference": "الحشر 24"
+    },
+    {
+      "name": "الْبَارِئُ",
+      "nameEn": "Al-Bari'",
+      "meaning": "The Evolver",
+      "meaningAr": "الذي صور الخلق",
+      "reference": "الحشر 24"
+    },
+    {
+      "name": "الْمُصَوِّرُ",
+      "nameEn": "Al-Musawwir",
+      "meaning": "The Fashioner",
+      "meaningAr": "الذي صور كل شيء بحسن",
+      "reference": "الحشر 24"
+    },
+    {
+      "name": "الْغَفَّارُ",
+      "nameEn": "Al-Ghaffar",
+      "meaning": "The Forgiver",
+      "meaningAr": "الذي يغفر الذنوب",
+      "reference": "طه 82"
+    },
+    {
+      "name": "الْقَهَّارُ",
+      "nameEn": "Al-Qahhar",
+      "meaning": "The Subduer",
+      "meaningAr": "الذي قهر العباد",
+      "reference": "الزمر 4"
+    },
+    {
+      "name": "الْوَهَّابُ",
+      "nameEn": "Al-Wahhab",
+      "meaning": "The Bestower",
+      "meaningAr": "الذي يعطي بلا سؤال",
+      "reference": "آل عمران 8"
+    },
+    {
+      "name": "الرَّزَّاقُ",
+      "nameEn": "Ar-Razzaq",
+      "meaning": "The Provider",
+      "meaningAr": "الذي يرزق خلقه",
+      "reference": "الذاريات 58"
+    },
+    {
+      "name": "الْفَتَّاحُ",
+      "nameEn": "Al-Fattah",
+      "meaning": "The Opener",
+      "meaningAr": "الذي يفتح أبواب الرزق",
+      "reference": "سبأ 26"
+    },
+    {
+      "name": "اَلْعَلِيْمُ",
+      "nameEn": "Al-Alim",
+      "meaning": "The All-Knowing",
+      "meaningAr": "الذي يعلم كل شيء",
+      "reference": "البقرة 127"
+    },
+    {
+      "name": "الْقَابِضُ",
+      "nameEn": "Al-Qabid",
+      "meaning": "The Constrictor",
+      "meaningAr": "الذي يقبض الرزق عمن يشاء",
+      "reference": "البقرة 245"
+    },
+    {
+      "name": "الْبَاسِطُ",
+      "nameEn": "Al-Basit",
+      "meaning": "The Expander",
+      "meaningAr": "الذي يبسط الرزق لمن يشاء",
+      "reference": "البقرة 245"
+    },
+    {
+      "name": "الْخَافِضُ",
+      "nameEn": "Al-Khafid",
+      "meaning": "The Abaser",
+      "meaningAr": "الذي يخفض من يشاء",
+      "reference": "الواقعة 3"
+    },
+    {
+      "name": "الرَّافِعُ",
+      "nameEn": "Al-Rafi'",
+      "meaning": "The Exalter",
+      "meaningAr": "الذي يرفع من يشاء",
+      "reference": "الواقعة 3"
+    },
+    {
+      "name": "الْمُعِزُّ",
+      "nameEn": "Al-Mu'izz",
+      "meaning": "The Honourer",
+      "meaningAr": "الذي يعز من يشاء",
+      "reference": "آل عمران 26"
+    },
+    {
+      "name": "المُذِلُّ",
+      "nameEn": "Al-Mudhill",
+      "meaning": "The Dishonourer",
+      "meaningAr": "الذي يذل من يشاء",
+      "reference": "آل عمران 26"
+    },
+    {
+      "name": "السَّمِيعُ",
+      "nameEn": "As-Sami'",
+      "meaning": "The All-Hearing",
+      "meaningAr": "الذي يسمع كل شيء",
+      "reference": "البقرة 127"
+    },
+    {
+      "name": "الْبَصِيرُ",
+      "nameEn": "Al-Basir",
+      "meaning": "The All-Seeing",
+      "meaningAr": "الذي يرى كل شيء",
+      "reference": "البقرة 127"
+    },
+    {
+      "name": "الْحَكَمُ",
+      "nameEn": "Al-Hakam",
+      "meaning": "The Judge",
+      "meaningAr": "الذي يحكم بين خلقه",
+      "reference": "الأنعام 114"
+    },
+    {
+      "name": "الْعَدْلُ",
+      "nameEn": "Al-Adl",
+      "meaning": "The Just",
+      "meaningAr": "الذي لا يجور",
+      "reference": "الكهف 49"
+    },
+    {
+      "name": "اللَّطِيفُ",
+      "nameEn": "Al-Latif",
+      "meaning": "The Subtle One",
+      "meaningAr": "الذي لطف بعباده",
+      "reference": "الأنعام 103"
+    },
+    {
+      "name": "الْخَبِيرُ",
+      "nameEn": "Al-Khabir",
+      "meaning": "The All-Aware",
+      "meaningAr": "الذي يعلم السر والعلانية",
+      "reference": "الأنعام 18"
+    },
+    {
+      "name": "الْحَلِيمُ",
+      "nameEn": "Al-Halim",
+      "meaning": "The Forbearing",
+      "meaningAr": "الذي لا يعجل بالعقوبة",
+      "reference": "البقرة 235"
+    },
+    {
+      "name": "الْعَظِيمُ",
+      "nameEn": "Al-Azim",
+      "meaning": "The Magnificent",
+      "meaningAr": "الذي عظم شأنه",
+      "reference": "البقرة 255"
+    },
+    {
+      "name": "الْغَفُورُ",
+      "nameEn": "Al-Ghafur",
+      "meaning": "The Forgiving",
+      "meaningAr": "الذي يغفر الذنوب",
+      "reference": "الزمر 5"
+    },
+    {
+      "name": "الشَّكُورُ",
+      "nameEn": "Ash-Shakur",
+      "meaning": "The Appreciative",
+      "meaningAr": "الذي يشكر طاعة عباده",
+      "reference": "فاطر 30"
+    },
+    {
+      "name": "الْعَلِيُّ",
+      "nameEn": "Al-Ali",
+      "meaning": "The Most High",
+      "meaningAr": "الذي علا على كل شيء",
+      "reference": "البقرة 255"
+    },
+    {
+      "name": "الْكَبِيرُ",
+      "nameEn": "Al-Kabir",
+      "meaning": "The Most Great",
+      "meaningAr": "الذي كبر شأنه",
+      "reference": "الرعد 9"
+    },
+    {
+      "name": "الْحَفِيظُ",
+      "nameEn": "Al-Hafiz",
+      "meaning": "The Preserver",
+      "meaningAr": "الذي يحفظ عباده",
+      "reference": "هود 57"
+    },
+    {
+      "name": "المُقيِت",
+      "nameEn": "Al-Muqit",
+      "meaning": "The Nourisher",
+      "meaningAr": "الذي يوصل القوت",
+      "reference": "النساء 85"
+    },
+    {
+      "name": "الْحسِيبُ",
+      "nameEn": "Al-Hasib",
+      "meaning": "The Reckoner",
+      "meaningAr": "الذي يحاسب عباده",
+      "reference": "النساء 6"
+    },
+    {
+      "name": "الْجَلِيلُ",
+      "nameEn": "Al-Jalil",
+      "meaning": "The Majestic",
+      "meaningAr": "الذي له الجلال",
+      "reference": "الرحمن 78"
+    },
+    {
+      "name": "الْكَرِيمُ",
+      "nameEn": "Al-Karim",
+      "meaning": "The Generous",
+      "meaningAr": "الذي كرم علينا",
+      "reference": "النمل 40"
+    },
+    {
+      "name": "الرَّقِيبُ",
+      "nameEn": "Ar-Raqib",
+      "meaning": "The Watchful",
+      "meaningAr": "الذي يراقب عباده",
+      "reference": "المائدة 117"
+    },
+    {
+      "name": "الْمُجِيبُ",
+      "nameEn": "Al-Mujib",
+      "meaning": "The Responsive",
+      "meaningAr": "الذي يجيب دعاء عباده",
+      "reference": "هود 61"
+    },
+    {
+      "name": "الْوَاسِعُ",
+      "nameEn": "Al-Wasi'",
+      "meaning": "The All-Encompassing",
+      "meaningAr": "الذي وسع علمه كل شيء",
+      "reference": "البقرة 115"
+    },
+    {
+      "name": "الْحَكِيمُ",
+      "nameEn": "Al-Hakim",
+      "meaning": "The Wise",
+      "meaningAr": "الذي يحكم بالحق",
+      "reference": "الفتح 4"
+    },
+    {
+      "name": "الْوَدُودُ",
+      "nameEn": "Al-Wadud",
+      "meaning": "The Loving One",
+      "meaningAr": "الذي يحب عباده",
+      "reference": "هود 90"
+    },
+    {
+      "name": "الْمَجِيدُ",
+      "nameEn": "Al-Majid",
+      "meaning": "The Most Glorious",
+      "meaningAr": "الذي له المجد",
+      "reference": "البروج 15"
+    },
+    {
+      "name": "الْبَاعِثُ",
+      "nameEn": "Al-Ba'ith",
+      "meaning": "The Resurrector",
+      "meaningAr": "الذي يبعث الخلق",
+      "reference": "الحج 7"
+    },
+    {
+      "name": "الشَّهِيدُ",
+      "nameEn": "Ash-Shahid",
+      "meaning": "The Witness",
+      "meaningAr": "الذي يشهد على كل شيء",
+      "reference": "الأحزاب 55"
+    },
+    {
+      "name": "الْحَقُّ",
+      "nameEn": "Al-Haqq",
+      "meaning": "The Truth",
+      "meaningAr": "الذي هو الحق",
+      "reference": "يونس 32"
+    },
+    {
+      "name": "الْوَكِيلُ",
+      "nameEn": "Al-Wakil",
+      "meaning": "The Trustee",
+      "meaningAr": "الذي يتولى أمور عباده",
+      "reference": "ال عمران 3"
+    },
+    {
+      "name": "الْقَوِيُّ",
+      "nameEn": "Al-Qawiyy",
+      "meaning": "The Most Strong",
+      "meaningAr": "الذي له القوة",
+      "reference": "الأنبياء 66"
+    },
+    {
+      "name": "الْمَتِينُ",
+      "nameEn": "Al-Matin",
+      "meaning": "The Firm One",
+      "meaningAr": "الذي شديده",
+      "reference": "الذاريات 58"
+    },
+    {
+      "name": "الْوَلِيُّ",
+      "nameEn": "Al-Wali",
+      "meaning": "The Protecting Friend",
+      "meaningAr": "الذي يتولى المؤمنين",
+      "reference": "الشورى 28"
+    },
+    {
+      "name": "الْحَمِيدُ",
+      "nameEn": "Al-Hamid",
+      "meaning": "The Praiseworthy",
+      "meaningAr": "الذي يحمد على كل حال",
+      "reference": "إبراهيم 8"
+    },
+    {
+      "name": "الْمُحْصِي",
+      "nameEn": "Al-Muhsi",
+      "meaning": "The Reckoner",
+      "meaningAr": "الذي يحصي أعمال العباد",
+      "reference": "الجن 28"
+    },
+    {
+      "name": "الْمُبْدِئُ",
+      "nameEn": "Al-Mubdi",
+      "meaning": "The Originator",
+      "meaningAr": "الذي بدأ الخلق",
+      "reference": "يونس 4"
+    },
+    {
+      "name": "الْمُعِيدُ",
+      "nameEn": "Al-Mu'id",
+      "meaning": "The Restorer",
+      "meaningAr": "الذي يعيد الخلق",
+      "reference": "يونس 4"
+    },
+    {
+      "name": "الْمُحْيِي",
+      "nameEn": "Al-Muhyi",
+      "meaning": "The Giver of Life",
+      "meaningAr": "الذي يحيي الموتى",
+      "reference": "الروم 50"
+    },
+    {
+      "name": "اَلْمُمِيتُ",
+      "nameEn": "Al-Mumit",
+      "meaning": "The Taker of Life",
+      "meaningAr": "الذي يميت خلقه",
+      "reference": "الروم 50"
+    },
+    {
+      "name": "الْحَيُّ",
+      "nameEn": "Al-Hayy",
+      "meaning": "The Ever Living",
+      "meaningAr": "الذي حي لا يموت",
+      "reference": "البقرة 255"
+    },
+    {
+      "name": "الْقَيُّومُ",
+      "nameEn": "Al-Qayyum",
+      "meaning": "The Self-Existing",
+      "meaningAr": "الذي يقوم بنفسه ويقوم به كل شيء",
+      "reference": "البقرة 255"
+    },
+    {
+      "name": "الْوَاجِدُ",
+      "nameEn": "Al-Wajid",
+      "meaning": "The Finder",
+      "meaningAr": "الذي يجد ما يريد",
+      "reference": "البقرة 153"
+    },
+    {
+      "name": "الْمَاجِدُ",
+      "nameEn": "Al-Majid",
+      "meaning": "The Noble",
+      "meaningAr": "الذي له المجد",
+      "reference": "البقرة 153"
+    },
+    {
+      "name": "الْواحِدُ",
+      "nameEn": "Al-Wahid",
+      "meaning": "The Unique",
+      "meaningAr": "الذي لا شريك له",
+      "reference": "الواقعة 23"
+    },
+    {
+      "name": "اَلاَحَدُ",
+      "nameEn": "Al-Ahad",
+      "meaning": "The One",
+      "meaningAr": "الذي لا شبيه له",
+      "reference": "الإخلاص 1"
+    },
+    {
+      "name": "الصَّمَدُ",
+      "nameEn": "As-Samad",
+      "meaning": "The Eternal",
+      "meaningAr": "الذي يصمد إليه في الحوائج",
+      "reference": "الإخلاص 2"
+    },
+    {
+      "name": "الْقَادِرُ",
+      "nameEn": "Al-Qadir",
+      "meaning": "The Able",
+      "meaningAr": "الذي على كل شيء قدير",
+      "reference": "الأنعام 65"
+    },
+    {
+      "name": "الْمُقْتَدِرُ",
+      "nameEn": "Al-Muqtadir",
+      "meaning": "The Powerful",
+      "meaningAr": "الذي يقدر على كل شيء",
+      "reference": "القمر 42"
+    },
+    {
+      "name": "الْمُقَدِّمُ",
+      "nameEn": "Al-Muqaddim",
+      "meaning": "The Expediter",
+      "meaningAr": "الذي يقدم من يشاء",
+      "reference": "المرسلات 15"
+    },
+    {
+      "name": "الْمُؤَخِّرُ",
+      "nameEn": "Al-Mu'akhkhir",
+      "meaning": "The Delayer",
+      "meaningAr": "الذي يؤخر من يشاء",
+      "reference": "المرسلات 15"
+    },
+    {
+      "name": "الأوَّلُ",
+      "nameEn": "Al-Awwal",
+      "meaning": "The First",
+      "meaningAr": "الذي لا أول لغيره",
+      "reference": "الحديد 3"
+    },
+    {
+      "name": "الآخِرُ",
+      "nameEn": "Al-Akhir",
+      "meaning": "The Last",
+      "meaningAr": "الذي لا آخر لغيره",
+      "reference": "الحديد 3"
+    },
+    {
+      "name": "الظَّاهِرُ",
+      "nameEn": "Az-Zahir",
+      "meaning": "The Manifest",
+      "meaningAr": "الذي ظهر فوق كل شيء",
+      "reference": "الحديد 3"
+    },
+    {
+      "name": "الْبَاطِنُ",
+      "nameEn": "Al-Batin",
+      "meaning": "The Hidden",
+      "meaningAr": "الذي بطن عن الخلق",
+      "reference": "الحديد 3"
+    },
+    {
+      "name": "الْوَالِي",
+      "nameEn": "Al-Wali",
+      "meaning": "The Governor",
+      "meaningAr": "الذي يلي أمر خلقه",
+      "reference": "الرعد 11"
+    },
+    {
+      "name": "الْمُتَعَالِي",
+      "nameEn": "Al-Muta'ali",
+      "meaning": "The Most Exalted",
+      "meaningAr": "الذي تعالى عن كل شيء",
+      "reference": "الرعد 9"
+    },
+    {
+      "name": "الْبَرُّ",
+      "nameEn": "Al-Barr",
+      "meaning": "The Source of Goodness",
+      "meaningAr": "الذي بر بعباده",
+      "reference": "الطور 28"
+    },
+    {
+      "name": "التَّوَّابُ",
+      "nameEn": "At-Tawwab",
+      "meaning": "The Acceptor of Repentance",
+      "meaningAr": "الذي يتوب على عباده",
+      "reference": "الغافر 3"
+    },
+    {
+      "name": "الْمُنْتَقِمُ",
+      "nameEn": "Al-Muntaqim",
+      "meaning": "The Avenger",
+      "meaningAr": "الذي ينتصر لأوليائه",
+      "reference": "السجدة 22"
+    },
+    {
+      "name": "العَفُوُّ",
+      "nameEn": "Al-Afuww",
+      "meaning": "The Pardoner",
+      "meaningAr": "الذي يعفو عن الذنوب",
+      "reference": "النساء 43"
+    },
+    {
+      "name": "الرَّؤُوفُ",
+      "nameEn": "Ar-Ra'uf",
+      "meaning": "The Compassionate",
+      "meaningAr": "الذي رؤوف بعباده",
+      "reference": "الحج 63"
+    },
+    {
+      "name": "مَالِكُ الْمُلْكِ",
+      "nameEn": "Malik-ul-Mulk",
+      "meaning": "Owner of Sovereignty",
+      "meaningAr": "الذي يملك الملك",
+      "reference": "آل عمران 26"
+    },
+    {
+      "name": "ذُوالْجَلاَلِ وَالإكْرَامِ",
+      "nameEn": "Dhul-Jalali wal-Ikram",
+      "meaning": "Lord of Majesty and Bounty",
+      "meaningAr": "الذي له الجلال والإكرام",
+      "reference": "الرحمن 78"
+    },
+    {
+      "name": "الْمُقْسِطُ",
+      "nameEn": "Al-Muqsit",
+      "meaning": "The Equitable",
+      "meaningAr": "الذي يقسم بالعدل",
+      "reference": "النمل 60"
+    },
+    {
+      "name": "الْجَامِعُ",
+      "nameEn": "Al-Jami'",
+      "meaning": "The Gatherer",
+      "meaningAr": "الذي يجمع الخلق",
+      "reference": "الشورى 29"
+    },
+    {
+      "name": "الْغَنِيُّ",
+      "nameEn": "Al-Ghani",
+      "meaning": "The Self-Sufficient",
+      "meaningAr": "الذي غني عن خلقه",
+      "reference": "الزمر 7"
+    },
+    {
+      "name": "الْمُغْنِي",
+      "nameEn": "Al-Mughni",
+      "meaning": "The Enricher",
+      "meaningAr": "الذي يغني عباده",
+      "reference": "النجم 48"
+    },
+    {
+      "name": "اَلْمَانِعُ",
+      "nameEn": "Al-Mani'",
+      "meaning": "The Preventer",
+      "meaningAr": "الذي يمنع عن العذاب",
+      "reference": "الملك 23"
+    },
+    {
+      "name": "الضَّارَّ",
+      "nameEn": "Ad-Darr",
+      "meaning": "The Distresser",
+      "meaningAr": "الذي يضر من يشاء",
+      "reference": "الأنعام 17"
+    },
+    {
+      "name": "النَّافِعُ",
+      "nameEn": "An-Nafi'",
+      "meaning": "The Propitious",
+      "meaningAr": "الذي ينفع عباده",
+      "reference": "يونس 98"
+    },
+    {
+      "name": "النُّورُ",
+      "nameEn": "An-Nur",
+      "meaning": "The Light",
+      "meaningAr": "الذي يهدي",
+      "reference": "النور 35"
+    },
+    {
+      "name": "الْهَادِي",
+      "nameEn": "Al-Hadi",
+      "meaning": "The Guide",
+      "meaningAr": "الذي يهدي إلى الحق",
+      "reference": "الفرقان 31"
+    },
+    {
+      "name": "الْبَدِيعُ",
+      "nameEn": "Al-Badi",
+      "meaning": "The Incomparable",
+      "meaningAr": "الذي لا مثل له",
+      "reference": "البقرة 117"
+    },
+    {
+      "name": "اَلْبَاقِي",
+      "nameEn": "Al-Baqi",
+      "meaning": "The Everlasting",
+      "meaningAr": "الذي يبقى",
+      "reference": "الرحمن 27"
+    },
+    {
+      "name": "الْوَارِثُ",
+      "nameEn": "Al-Warith",
+      "meaning": "The Inheritor",
+      "meaningAr": "الذي يرث الأرض",
+      "reference": "الحجر 23"
+    },
+    {
+      "name": "الرَّشِيدُ",
+      "nameEn": "Ar-Rashid",
+      "meaning": "The Guide to the Right Path",
+      "meaningAr": "الذي يرشد عباده",
+      "reference": "الكهف 10"
+    },
+    {
+      "name": "الصَّبُورُ",
+      "nameEn": "As-Sabur",
+      "meaning": "The Patient",
+      "meaningAr": "الذي لا يعجل",
+      "reference": "الأحزاب 11"
+    }
+  ]
+}

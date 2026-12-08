@@ -143,10 +143,28 @@ class _CompassPageState extends State<CompassPage>
 
       if (status.isGranted) {
         _initializeCompass();
+        // Restart compass sensor check when permission is granted
+        if (_sensorChecked) {
+          setState(() {
+            _sensorChecked = false;
+            _compassSensorAvailable = false;
+            _compassError = false;
+          });
+          _checkCompassSensor();
+        }
       } else {
         final result = await Permission.location.request();
         if (result.isGranted) {
           _initializeCompass();
+          // Restart compass sensor check when permission is granted
+          if (_sensorChecked) {
+            setState(() {
+              _sensorChecked = false;
+              _compassSensorAvailable = false;
+              _compassError = false;
+            });
+            _checkCompassSensor();
+          }
         } else {
           if (!mounted) return;
           setState(() {
@@ -369,9 +387,13 @@ class _CompassPageState extends State<CompassPage>
                                 ),
                               ),
                               child: TextButton(
-                                onPressed: () {
+                                onPressed: () async {
                                   Navigator.pop(dialogContext);
-                                  openAppSettings();
+                                  await openAppSettings();
+                                  // Check permission again after returning from settings
+                                  if (mounted) {
+                                    _checkLocationPermission();
+                                  }
                                 },
                                 child: Text(
                                   isEnglish ? 'Open Settings' : 'فتح الإعدادات',
@@ -726,6 +748,15 @@ class _CompassPageState extends State<CompassPage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _checkLocationPermission();
+      // Restart compass sensor check when app resumes
+      if (_sensorChecked) {
+        setState(() {
+          _sensorChecked = false;
+          _compassSensorAvailable = false;
+          _compassError = false;
+        });
+        _checkCompassSensor();
+      }
     }
   }
 
@@ -741,6 +772,13 @@ class _CompassPageState extends State<CompassPage>
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
+        // Auto-dismiss after 10 seconds
+        Future.delayed(const Duration(seconds: 10), () {
+          if (Navigator.of(dialogContext).canPop()) {
+            Navigator.of(dialogContext).pop();
+          }
+        });
+
         return Dialog(
           backgroundColor: Colors.transparent,
           child: Container(

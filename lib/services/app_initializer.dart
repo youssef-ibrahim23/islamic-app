@@ -10,6 +10,7 @@ import 'centralized_permission_manager.dart';
 import 'centralized_timezone_manager.dart';
 import 'unified_prayer_scheduler.dart';
 import 'reminder_scheduler.dart';
+import 'notification_constants.dart';
 import 'error_handler.dart';
 import 'app_logger.dart';
 import 'background_service_handler.dart';
@@ -445,6 +446,8 @@ class AppInitializer {
       999996, // Evening Azkar
       999995, // Sleeping Azkar
       999998, // Quran Reminder
+      NotificationConstants.fridaySalawatId,
+      NotificationConstants.thursdaySalawatBaseId,
     };
 
     // Log current state

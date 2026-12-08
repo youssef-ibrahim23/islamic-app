@@ -2,7 +2,7 @@ name: islamic_app
 description: "A new Flutter project."
 publish_to: 'none'
 
-version: 1.0.1+8
+version: 1.0.2+11
 
 environment:
 
@@ -32,6 +32,8 @@ dependencies:
   timezone: ^0.10.0
   flutter_local_notifications: ^20.1.0
   wakelock_plus: ^1.2.10
+  flutter_tts: ^4.0.2
+  speech_to_text: ^7.4.0
   
 dev_dependencies:
   flutter_lints: ^2.0.0
@@ -44,6 +46,8 @@ flutter:
   assets:
     - assets/images/
     - assets/data/
+    - ios/Runner/azan.mp3
+    - assets/data/AllahNames.JSON
 
   # fonts:
   #   - family: lateef

@@ -106,6 +106,7 @@ class _EnhancedCalendarState extends State<EnhancedCalendar> {
                     primaryColor: primaryColor,
                     textColor: textColor,
                   ).animate().fadeIn(duration: 500.ms).slideY(begin: 0.1),
+                SizedBox(height: size.height * 0.06,)
               ],
             ),
           ),

@@ -6,6 +6,8 @@ import 'package:islamic_app/screens/splash_screen.dart';
 import 'package:islamic_app/services/app_lunch_services.dart';
 import 'package:islamic_app/services/background_service_handler.dart';
 
+import 'package:islamic_app/services/tts_service.dart';
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -16,6 +18,9 @@ Future<void> main() async {
 
   // Initialize notification response handler
   await _initializeNotificationHandler();
+
+  // Initialize TTS service for prayer announcements
+  await TTSService.initialize();
 
   runApp(const MyApp());
 }

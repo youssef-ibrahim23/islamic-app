@@ -2,6 +2,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -14,7 +15,9 @@ import 'package:islamic_app/widgets/app_them.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:islamic_app/models/verse.dart';
+import 'package:islamic_app/models/surah.dart';
 import 'package:islamic_app/globals.dart';
+import 'package:islamic_app/screens/surah_audio_player_page.dart';
 import 'package:islamic_app/screens/tajweed_marks_page.dart';
 import 'package:islamic_app/screens/tafsir_page.dart';
 import 'package:path_provider/path_provider.dart';
@@ -22,6 +25,8 @@ import 'package:flutter/gestures.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
+import 'package:islamic_app/services/memorization_service.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 class SurahDetailPage extends StatefulWidget {
   final int surahId;
@@ -30,6 +35,7 @@ class SurahDetailPage extends StatefulWidget {
   final int? targetVerseNumber; // New parameter for scrolling to specific verse
   final String?
       openSource; // New parameter: 'daily_ayah', 'surah_list', 'other'
+  final bool startAtLastPage;
 
   const SurahDetailPage(
     this.surahName,
@@ -38,6 +44,7 @@ class SurahDetailPage extends StatefulWidget {
     super.key,
     this.targetVerseNumber,
     this.openSource,
+    this.startAtLastPage = false,
   });
 
   @override
@@ -49,7 +56,7 @@ class _SurahDetailPageState extends State<SurahDetailPage>
   final Color _primaryColor = const Color(0xFF8B0000);
   final Color _textColor = const Color(0xFF333333);
   final Color _cardColor = Colors.white;
-  final PageController _pageController = PageController();
+  PageController _pageController = PageController();
   final Map<int, ScrollController> _pageScrollControllers = {};
   final AudioPlayer _audioPlayer = AudioPlayer();
   final TextEditingController _searchController = TextEditingController();
@@ -120,6 +127,67 @@ class _SurahDetailPageState extends State<SurahDetailPage>
   bool _showScrollInstruction = false;
   CancelToken? _downloadCancelToken;
 
+  // Memorization state
+  bool _isMemorizationMode = false;
+  bool _isRecording = false;
+  bool _isVerifying = false; // جاري التحقق
+  String? _recognizedText;
+  double _similarityScore = 0.0;
+  bool _showMemorizationResult = false;
+  bool _isMemorizationInitialized = false;
+  int _currentMemorizationVerseIndex = 0;
+  int _memorizationStartIndex = 0; // Track where memorization started
+  int? _lastMemorizationVerseIndex; // Next verse index to recite (resume point)
+  int? _lastRecitedVerseIndex; // Last verse index successfully recited
+  bool _showVerseForReview = false;
+  bool _showErrorIndicator = false;
+  Timer? _silenceTimer;
+  Timer? _resultDisplayTimer;
+  Timer? _restartDebounceTimer;
+  Timer? _waveformTimer; // For simulated audio waveform on Android
+  Timer? _fadeTimer; // For verse text fade in/out animation
+  DateTime? _memorizationHideStartTime; // When verses started hiding
+  final Map<int, DateTime> _verseRevealStartTimes =
+      <int, DateTime>{}; // Per-verse fade-in start times
+  static const Duration _memorizationFadeDuration = Duration(milliseconds: 600);
+  DateTime? _lastSnackbarTime; // Track last snackbar shown to avoid spamming
+  static const Duration _snackbarDebounceDuration =
+      Duration(seconds: 10); // Show snackbar at most every 10 seconds
+  bool _isRestarting = false;
+  final Set<int> _memorizedVerseIndices = <int>{};
+  final Set<int> _incorrectVerseIndices = <int>{};
+  int? _lastIncorrectVerseNumber;
+  int _processedSpokenWordCount = 0;
+  int _guidedBaselineWordCount = 0; // word cursor for current verse attempt
+  String?
+      _guidedBaselineText; // recognized text consumed so far (reset detection)
+  List<List<String>> _normalizedSurahVerseWords = const [];
+  bool _isCompletingMemorization = false;
+  bool _isProcessingContinuousResult = false;
+  Timer? _errorBannerTimer;
+  double _soundLevel = 0.0; // For audio visualization
+  List<double> _soundHistory = []; // History for waveform
+
+  // Quran Teacher mode (مصحف المعلم)
+  final AudioPlayer _teacherAudioPlayer = AudioPlayer();
+  bool _isTeacherMode = false;
+  int _teacherVerseIndex = 0;
+  String? _teacherReaderKey;
+  bool _teacherListening = false; // Mic open for user recitation
+  bool _teacherAwaitingAudio = false; // Teacher audio is playing
+  bool _teacherEvaluating = false; // Verifying the user's recitation
+  String _teacherHeardText = '';
+  String? _teacherFeedback; // 'correct' | 'wrong' result shown in banner
+  Timer? _teacherResultTimer;
+  bool _teacherVerseHidden = false; // current verse text hidden on user's turn
+  DateTime? _teacherVerseAnimStart; // fade start for teacher verse hide/reveal
+  Timer? _teacherSilenceTimer;
+  Timer? _teacherRetryTimer;
+
+  // Teacher progress tracking
+  int? _teacherLastVerseIndex; // Next verse index to recite (resume point)
+  int? _teacherLastRecitedIndex; // Last verse index successfully recited
+
   // Auto-scroll state
   bool _isAutoScrolling = false;
   bool _wasAutoScrollingBeforeTouch = false;
@@ -135,6 +203,10 @@ class _SurahDetailPageState extends State<SurahDetailPage>
   static const String _autoScrollWaitStartMsKey = 'auto_scroll_wait_start_ms';
   static const String _autoScrollWaitEndMsKey = 'auto_scroll_wait_end_ms';
   static const String _autoScrollFirstTimeKey = 'auto_scroll_first_time';
+  static const String _memorizationInfoShownKey = 'memorization_info_shown';
+  static const String _teacherInfoShownKey = 'teacher_info_shown';
+  static const String _teacherLastVerseKey = 'teacher_last_verse';
+  static const String _teacherLastRecitedKey = 'teacher_last_recited';
 
   final int _pageSize = 10;
   int _currentPage = 0;
@@ -152,8 +224,189 @@ class _SurahDetailPageState extends State<SurahDetailPage>
 
   bool _isKhatmaSession = false;
 
+  // Adjacent surah navigation
+  List<Chapter>? _allChapters;
+  Chapter? _previousSurah;
+  Chapter? _nextSurah;
+  bool _isNavigatingToAdjacentSurah = false;
+
+  bool get _canSwipeToPreviousSurah =>
+      _previousSurah != null && _searchQuery.isEmpty && !_isMemorizationMode;
+
+  bool get _canSwipeToNextSurah =>
+      _nextSurah != null && _searchQuery.isEmpty && !_isMemorizationMode;
+
+  int get _prevPageOffset => _canSwipeToPreviousSurah ? 1 : 0;
+
+  int _pageViewIndexForRealPage(int realPage) => _prevPageOffset + realPage;
+
+  void _syncPageControllerToCurrentPage() {
+    if (!mounted || !_pageController.hasClients) return;
+    final target = _pageViewIndexForRealPage(_currentPage);
+    if (_pageController.page?.round() != target) {
+      _pageController.jumpToPage(target);
+    }
+  }
+
   ScrollController _scrollControllerForPage(int page) {
     return _pageScrollControllers.putIfAbsent(page, () => ScrollController());
+  }
+
+  Future<void> _loadAllChapters() async {
+    try {
+      final chaptersData = await SurahsListServices.loadLocalChapters();
+      if (mounted) {
+        setState(() {
+          _allChapters = chaptersData.chapters;
+          _findAdjacentSurahs();
+        });
+      }
+    } catch (e) {
+      print('Error loading chapters: $e');
+    }
+  }
+
+  void _findAdjacentSurahs() {
+    if (_allChapters == null || _allChapters!.isEmpty) return;
+
+    final currentIndex =
+        _allChapters!.indexWhere((c) => c.id == widget.surahId);
+    setState(() {
+      _previousSurah =
+          currentIndex > 0 ? _allChapters![currentIndex - 1] : null;
+      _nextSurah =
+          (currentIndex >= 0 && currentIndex < _allChapters!.length - 1)
+              ? _allChapters![currentIndex + 1]
+              : null;
+    });
+  }
+
+  void _navigateToSurah(Chapter targetSurah, {bool startAtLastPage = false}) {
+    if (!mounted || _isDisposed) return;
+
+    // Close FAB menu before navigating
+    setState(() {
+      _isFabMenuOpen = false;
+    });
+
+    Navigator.pushReplacement(
+      context,
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 180),
+        reverseTransitionDuration: const Duration(milliseconds: 180),
+        pageBuilder: (context, animation, secondaryAnimation) =>
+            SurahDetailPage(
+          targetSurah.nameSimple,
+          targetSurah.id,
+          targetSurah.nameArabic,
+          openSource: widget.openSource,
+          startAtLastPage: startAtLastPage,
+        ),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          return FadeTransition(
+            opacity: CurvedAnimation(
+              parent: animation,
+              curve: Curves.easeOut,
+            ),
+            child: child,
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildSurahTransitionBookPage(Chapter surah, {required bool isNext}) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          physics: const NeverScrollableScrollPhysics(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Container(
+                width: double.infinity,
+                margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 16),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: primaryColor.withOpacity(0.2),
+                    width: 1,
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.menu_book_rounded,
+                      color: _primaryColor,
+                      size: 36,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'سورة ${surah.nameArabic}',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: arabicFontFamily,
+                        fontSize: (_fontSize + 8).clamp(24.0, 40.0),
+                        fontWeight: FontWeight.bold,
+                        color: _primaryColor,
+                        height: 1.6,
+                      ),
+                    ),
+                    if (isEnglish) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Surah ${surah.nameSimple}',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.getFont(
+                          fontFamily,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: _textColor.withOpacity(0.8),
+                        ),
+                      ),
+                    ],
+                    if (isNext && surah.id != 9 && surah.id != 1) ...[
+                      const SizedBox(height: 16),
+                      Text(
+                        'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: arabicFontFamily,
+                          fontSize: (_fontSize + 2).clamp(20.0, 34.0),
+                          fontWeight: FontWeight.bold,
+                          color: _primaryColor,
+                          height: 1.8,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    Text(
+                      isNext
+                          ? (isEnglish
+                              ? 'Opening next Surah...'
+                              : 'جاري فتح السورة التالية...')
+                          : (isEnglish
+                              ? 'Opening previous Surah...'
+                              : 'جاري فتح السورة السابقة...'),
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.getFont(
+                        fontFamily,
+                        fontSize: 13,
+                        color: _textColor.withOpacity(0.65),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _buildMushafPages() async {
@@ -230,7 +483,7 @@ class _SurahDetailPageState extends State<SurahDetailPage>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (_pageController.hasClients) {
-        _pageController.jumpToPage(0);
+        _pageController.jumpToPage(_pageViewIndexForRealPage(0));
       }
       final controller = _scrollControllerForPage(0);
       if (controller.hasClients) {
@@ -255,7 +508,7 @@ class _SurahDetailPageState extends State<SurahDetailPage>
     _autoScrollTimer =
         Timer.periodic(const Duration(milliseconds: 50), (timer) {
       if (!mounted) {
-        timer.cancel(); 
+        timer.cancel();
         return;
       }
 
@@ -263,7 +516,7 @@ class _SurahDetailPageState extends State<SurahDetailPage>
       if (controller == null || !controller.hasClients) return;
 
       final maxScroll = controller.position.maxScrollExtent;
-      final currentOffset = controller.offset; 
+      final currentOffset = controller.offset;
 
       // Check if we're at the start and need to wait
       if (_isWaitingAtStart) {
@@ -309,6 +562,8 @@ class _SurahDetailPageState extends State<SurahDetailPage>
     });
   }
 
+  bool _isDisposed = false;
+
   void _stopAutoScroll() {
     _autoScrollTimer?.cancel();
     _autoScrollTimer = null;
@@ -316,7 +571,7 @@ class _SurahDetailPageState extends State<SurahDetailPage>
     // Allow screen to lock again when auto-scroll stops
     WakelockPlus.disable();
 
-    if (mounted) {
+    if (mounted && !_isDisposed) {
       setState(() {
         _isAutoScrolling = false;
         _isWaitingAtStart = false;
@@ -880,7 +1135,7 @@ class _SurahDetailPageState extends State<SurahDetailPage>
       });
       if (_pageController.hasClients) {
         _pageController.animateToPage(
-          _currentPage,
+          _pageViewIndexForRealPage(_currentPage),
           duration: const Duration(milliseconds: 800),
           curve: Curves.easeInOut,
         );
@@ -992,6 +1247,97 @@ class _SurahDetailPageState extends State<SurahDetailPage>
   String _audioPrefsKey(String readerKey) =>
       'audio_${widget.surahId}_$readerKey';
   String _readerPrefsKey() => 'audio_reader_${widget.surahId}';
+  Future<String> _teacherVerseAudioPath(
+      String readerKey, int verseNumber) async {
+    final dir = await getApplicationDocumentsDirectory();
+    return '${dir.path}/teacher_verse_audio/$readerKey/${widget.surahId}/$verseNumber.mp3';
+  }
+
+  Future<void> _downloadTeacherVerseAudio(
+    String readerKey, {
+    required void Function(int completed, int total) onProgress,
+  }) async {
+    final total = verses?.length ?? 0;
+    if (total == 0) {
+      throw StateError('Cannot download verse audio before verses are loaded');
+    }
+
+    final firstGlobalVerseNumber =
+        await _getGlobalVerseNumber(widget.surahId, 1);
+    final pendingVerses = <int>[];
+    for (var verseNumber = 1; verseNumber <= total; verseNumber++) {
+      final path = await _teacherVerseAudioPath(readerKey, verseNumber);
+      final file = File(path);
+      if (await file.exists() && await file.length() > 0) {
+        continue;
+      }
+      pendingVerses.add(verseNumber);
+    }
+
+    var completed = total - pendingVerses.length;
+    onProgress(completed, total);
+    var nextIndex = 0;
+    Object? firstError;
+    StackTrace? firstStackTrace;
+    final dio = Dio();
+
+    Future<void> worker() async {
+      while (firstError == null && nextIndex < pendingVerses.length) {
+        if (_downloadCancelToken?.isCancelled ?? false) return;
+        final verseNumber = pendingVerses[nextIndex++];
+        final path = await _teacherVerseAudioPath(readerKey, verseNumber);
+        final target = File(path);
+        await target.parent.create(recursive: true);
+        final partPath = '$path.part';
+        final partFile = File(partPath);
+        final globalVerseNumber = firstGlobalVerseNumber + verseNumber - 1;
+        final url =
+            'https://cdn.islamic.network/quran/audio/${_bitrateForReader(readerKey)}/${_editionForReader(readerKey)}/$globalVerseNumber.mp3';
+
+        try {
+          for (var attempt = 1; attempt <= 3; attempt++) {
+            try {
+              if (await partFile.exists()) await partFile.delete();
+              await dio.download(
+                url,
+                partPath,
+                cancelToken: _downloadCancelToken,
+              );
+              if (!await partFile.exists() || await partFile.length() == 0) {
+                throw StateError(
+                    'Downloaded empty audio for verse $verseNumber');
+              }
+              if (await target.exists()) await target.delete();
+              await partFile.rename(path);
+              break;
+            } catch (_) {
+              if (attempt == 3 ||
+                  (_downloadCancelToken?.isCancelled ?? false)) {
+                rethrow;
+              }
+              await Future.delayed(Duration(milliseconds: attempt * 250));
+            }
+          }
+          completed++;
+          onProgress(completed, total);
+        } catch (error, stackTrace) {
+          if (firstError == null) {
+            firstError = error;
+            firstStackTrace = stackTrace;
+          }
+        }
+      }
+    }
+
+    final workerCount = min(5, pendingVerses.length);
+    await Future.wait(List.generate(workerCount, (_) => worker()));
+    if (_downloadCancelToken?.isCancelled ?? false) {
+      throw StateError('Verse audio download was cancelled');
+    }
+    if (firstError != null) {
+      Error.throwWithStackTrace(firstError!, firstStackTrace!);
+    }
+  }
 
   void _showPrimarySnackBar(String message, {Duration? duration}) {
     if (!mounted) return;
@@ -1152,6 +1498,10 @@ class _SurahDetailPageState extends State<SurahDetailPage>
     _shouldSavePosition = _isKhatmaSession;
     _allowPositionSaving = _isKhatmaSession;
 
+    // Load saved positions
+    _loadTeacherPosition();
+    _loadMemorizationPosition();
+
     // DEBUG: Log initialization
     print('🚀 DEBUG: initState - openSource: ${widget.openSource}');
     print('🚀 DEBUG: initState - _shouldSavePosition: $_shouldSavePosition');
@@ -1165,11 +1515,119 @@ class _SurahDetailPageState extends State<SurahDetailPage>
       systemNavigationBarColor: _cardColor,
     ));
     _setupAudioListeners();
+    _setupTeacherAudioListener();
     _initializeNotifications();
     _initializeMediaNotificationChannel();
     _checkIfDownloaded();
     _loadAutoScrollSpeed();
+    _setupMemorizationListeners();
     _searchController.addListener(() => _onSearchChanged());
+  }
+
+  void _setupMemorizationListeners() {
+    MemorizationService.onStatusChanged = (status) {
+      if (!mounted) return;
+      print('[Memorization] Global status: $status');
+      if (_isTeacherMode) {
+        if (status == 'done' || status == 'notListening') {
+          _teacherEvaluate();
+        }
+        return;
+      }
+      if (!_isMemorizationMode || _isCompletingMemorization) {
+        return;
+      }
+
+      if (status == 'done' || status == 'notListening') {
+        // Flush any remaining words from this recognition session, then resume seamlessly
+        if (_recognizedText != null && _recognizedText!.trim().isNotEmpty) {
+          _silenceTimer?.cancel();
+          _processGuidedVerse(flushCurrent: true);
+        }
+        if (_isMemorizationMode && !_isCompletingMemorization) {
+          _scheduleListeningRestart(immediate: true);
+        }
+      }
+    };
+
+    MemorizationService.onErrorOccurred = (error) {
+      if (!mounted) return;
+      print('[Memorization] Global error: $error');
+      if (_isTeacherMode) {
+        if (_teacherListening) {
+          _teacherScheduleListeningRetry();
+        }
+        return;
+      }
+      if (!_isMemorizationMode || _isCompletingMemorization) {
+        return;
+      }
+      // Silently restart listening on errors — no snackbar interruptions
+      _scheduleListeningRestart();
+    };
+
+    // Sound level listener for audio visualization
+    MemorizationService.onSoundLevelChanged = (level) {
+      if (!mounted) return;
+      final active = _isMemorizationMode
+          ? _isRecording
+          : (_isTeacherMode && _teacherListening);
+      if (!active) return;
+      setState(() {
+        _soundLevel = level;
+        // Keep history for waveform (last 20 values)
+        _soundHistory.add(level);
+        if (_soundHistory.length > 20) {
+          _soundHistory.removeAt(0);
+        }
+      });
+    };
+  }
+
+  void _scheduleListeningRestart({bool immediate = false}) {
+    _restartDebounceTimer?.cancel();
+    _restartDebounceTimer =
+        Timer(Duration(milliseconds: immediate ? 100 : 300), () {
+      if (!mounted || !_isMemorizationMode || _isCompletingMemorization) {
+        return;
+      }
+      if (!_isRestarting) {
+        _isRestarting = true;
+        _startRecording().then((_) {
+          _isRestarting = false;
+        });
+      }
+    });
+  }
+
+  void _startWaveformAnimation() {
+    // Don't restart if already running - keeps waveform smooth during recognition restarts
+    if (_waveformTimer != null && _waveformTimer!.isActive) return;
+
+    _waveformTimer = Timer.periodic(const Duration(milliseconds: 100), (timer) {
+      if (!mounted || (!_isMemorizationMode && !_isTeacherMode)) {
+        timer.cancel();
+        _waveformTimer = null;
+        return;
+      }
+      setState(() {
+        // Generate realistic-looking waveform values
+        final baseLevel = 0.3 + (Random().nextDouble() * 0.5); // 0.3 to 0.8
+        final variation = (Random().nextDouble() - 0.5) * 0.3; // -0.15 to 0.15
+        final level = (baseLevel + variation).clamp(0.1, 1.0);
+
+        _soundLevel = level;
+        _soundHistory.add(level);
+        if (_soundHistory.length > 20) {
+          _soundHistory.removeAt(0);
+        }
+      });
+    });
+  }
+
+  void _stopWaveformAnimation() {
+    _waveformTimer?.cancel();
+    _waveformTimer = null;
   }
 
   Future<String?> _pickReaderKey() async {
@@ -1327,20 +1785,12 @@ class _SurahDetailPageState extends State<SurahDetailPage>
                                                   ),
                                                 ),
                                               ),
-                                              if (isDownloadedForReader)
-                                                IconButton(
-                                                  tooltip: isEnglish
-                                                      ? 'Delete download'
-                                                      : 'حذف التحميل',
-                                                  onPressed: () async {
-                                                    Navigator.of(context).pop();
-                                                    await _deleteDownloadedAudioForReader(
-                                                        key);
-                                                  },
-                                                  icon: const Icon(
-                                                    Icons.delete,
-                                                    color: Colors.white,
-                                                  ),
+                                              if (snapshot.connectionState ==
+                                                      ConnectionState.done &&
+                                                  isDownloadedForReader)
+                                                const Icon(
+                                                  Icons.check_circle,
+                                                  color: Colors.white,
                                                 ),
                                             ],
                                           ),
@@ -1383,33 +1833,6 @@ class _SurahDetailPageState extends State<SurahDetailPage>
     return null;
   }
 
-  Future<void> _deleteDownloadedAudioForReader(String readerKey) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final path = prefs.getString(_audioPrefsKey(readerKey));
-      if (path != null) {
-        final file = File(path);
-        if (await file.exists()) {
-          await file.delete();
-        }
-        await prefs.remove(_audioPrefsKey(readerKey));
-      }
-
-      if (!mounted) return;
-      if (_selectedReaderKey == readerKey) {
-        setState(() {
-          _isDownloaded = false;
-          _localAudioPath = null;
-        });
-      }
-
-      _showPrimarySnackBar(isEnglish ? 'Audio deleted' : 'تم حذف الصوت');
-    } catch (e) {
-      _showPrimarySnackBar(
-          isEnglish ? 'Error deleting audio' : 'حدث خطأ أثناء حذف الصوت');
-    }
-  }
-
   Future<void> _initializeWithKhatmaGate() async {
     if (_isKhatmaSession) {
       final prefs = await SharedPreferences.getInstance();
@@ -1432,8 +1855,2561 @@ class _SurahDetailPageState extends State<SurahDetailPage>
     await _initialize();
   }
 
+  // Memorization methods
+  Future<void> _startMemorizationMode() async {
+    await _startMemorizationModeInternal(null);
+  }
+
+  Future<void> _startMemorizationFromVerse(int verseIndex) async {
+    await _startMemorizationModeInternal(verseIndex);
+  }
+
+  Future<void> _startMemorizationModeInternal(int? startVerseIndex) async {
+    if (_isTeacherMode) {
+      await _stopTeacherMode();
+    }
+    // Show info dialog on first time (includes internet warning)
+    await _showMemorizationInfoDialog();
+
+    // Load saved memorization position
+    await _loadMemorizationPosition();
+
+    // Check microphone permission
+    final status = await Permission.microphone.status;
+    if (!status.isGranted) {
+      final result = await Permission.microphone.request();
+      if (!result.isGranted) {
+        _showPermissionDialog();
+        return;
+      }
+    }
+
+    // Initialize memorization service
+    if (!_isMemorizationInitialized) {
+      final initialized = await MemorizationService.initialize();
+      if (!initialized) {
+        _showMemorizationErrorDialog();
+        return;
+      }
+      _isMemorizationInitialized = true;
+    }
+
+    // Determine the starting verse index
+    int startIndex = 0;
+    if (startVerseIndex != null) {
+      // Use the provided verse index (from verse options or restart)
+      startIndex = startVerseIndex;
+      _lastRecitedVerseIndex = null; // Fresh session - nothing recited yet
+    } else if (_lastMemorizationVerseIndex != null &&
+        _lastMemorizationVerseIndex! > 0) {
+      // Resume from last memorization position
+      startIndex = _lastMemorizationVerseIndex!;
+    } else {
+      // Default: start from first verse on current page
+      final currentPageVerses = _pageItemsForIndex(_currentPage);
+      if (currentPageVerses.isNotEmpty && verses != null) {
+        startIndex = verses!.indexOf(currentPageVerses.first);
+        if (startIndex < 0) startIndex = 0;
+      }
+    }
+
+    _normalizedSurahVerseWords = (verses ?? const <Verse>[])
+        .map((v) => MemorizationService.normalizeAndSplitWords(v.textUthmani))
+        .toList();
+    _errorBannerTimer?.cancel();
+
+    setState(() {
+      _isMemorizationMode = true;
+      _isVerifying = false;
+      _showMemorizationResult = false;
+      _showErrorIndicator = false;
+      _recognizedText = null;
+      _similarityScore = 0.0;
+      _currentMemorizationVerseIndex = startIndex;
+      _memorizationStartIndex = startIndex; // Track starting point
+      _memorizedVerseIndices.clear();
+      _incorrectVerseIndices.clear();
+      _lastIncorrectVerseNumber = null;
+      _processedSpokenWordCount = 0;
+      _guidedBaselineWordCount = 0;
+      _guidedBaselineText = null;
+      _isCompletingMemorization = false;
+      _isProcessingContinuousResult = false;
+      _soundHistory.clear(); // Clear waveform history only when starting fresh
+      // بدء أنيميشن اختفاء الآيات تدريجياً
+      _memorizationHideStartTime = DateTime.now();
+      _verseRevealStartTimes.clear();
+      _lastSnackbarTime = null; // Reset snackbar debounce when starting fresh
+    });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncPageControllerToCurrentPage();
+    });
+
+    _ensureFadeTimer();
+
+    // Mute system beep sounds when recognizer starts/stops
+    await MemorizationService.muteSystemBeep();
+
+    // Start listening immediately
+    _startRecording();
+  }
+
+  Future<void> _startRecording() async {
+    if (!mounted || !_isMemorizationMode || _isCompletingMemorization) return;
+
+    _silenceTimer?.cancel();
+    _restartDebounceTimer?.cancel();
+
+    setState(() {
+      _isRecording = true;
+      _recognizedText = null;
+      _processedSpokenWordCount = 0;
+      _guidedBaselineWordCount = 0;
+      _guidedBaselineText = null;
+      _soundLevel = 0.0;
+      // Don't clear _soundHistory here - keep it smooth during restarts
+    });
+
+    // Start simulated waveform animation (speech_to_text doesn't provide sound levels on Android)
+    _startWaveformAnimation();
+
+    final success = await MemorizationService.startListening(
+      onResult: (text, isFinal) {
+        if (!mounted || !_isMemorizationMode || _isCompletingMemorization) {
+          return;
+        }
+        _recognizedText = text;
+        _silenceTimer?.cancel();
+
+        // Verify the current verse as the user speaks
+        _processGuidedVerse(flushCurrent: isFinal);
+
+        if (isFinal) {
+          if (_isMemorizationMode && !_isCompletingMemorization) {
+            _scheduleListeningRestart(immediate: true);
+          }
+          return;
+        }
+
+        // If user pauses briefly with unconsumed words, flush current verse without stopping mic
+        _silenceTimer = Timer(const Duration(milliseconds: 1500), () {
+          if (mounted && _isMemorizationMode && !_isCompletingMemorization) {
+            _processGuidedVerse(flushCurrent: true);
+          }
+        });
+      },
+      onListeningStart: () {
+        if (!mounted || !_isMemorizationMode) return;
+        setState(() {
+          _isRecording = true;
+        });
+      },
+      onError: (error) {
+        print('[Memorization] Listen error callback: $error');
+        if (!mounted || !_isMemorizationMode || _isCompletingMemorization) {
+          return;
+        }
+        _scheduleListeningRestart();
+      },
+    );
+
+    if (!success) {
+      if (mounted && _isMemorizationMode && !_isCompletingMemorization) {
+        _scheduleListeningRestart();
+      }
+    }
+  }
+
+  void _navigateMemorizationToVersePage(int verseIndex) {
+    if (verses == null || verseIndex < 0 || verseIndex >= verses!.length) {
+      return;
+    }
+    final targetVerse = verses![verseIndex];
+    final currentPageVerses = _pageItemsForIndex(_currentPage);
+    if (currentPageVerses.contains(targetVerse)) return;
+
+    final maxPage = _maxPageIndexForCurrentList();
+    int? targetPage;
+    for (int p = _currentPage + 1; p <= maxPage; p++) {
+      if (_pageItemsForIndex(p).contains(targetVerse)) {
+        targetPage = p;
+        break;
+      }
+    }
+    if (targetPage == null) return;
+
+    setState(() {
+      _currentPage = targetPage!;
+      _isWaitingAtStart = true;
+      _waitStartTime = DateTime.now();
+    });
+    if (_pageController.hasClients) {
+      _pageController.animateToPage(
+        _pageViewIndexForRealPage(targetPage),
+        duration: const Duration(milliseconds: 600),
+        curve: Curves.easeInOut,
+      );
+    }
+    final controller = _scrollControllerForPage(targetPage);
+    if (controller.hasClients) {
+      controller.jumpTo(0.0);
+    }
+  }
+
+  /// Verse-by-verse verification: the app waits for the user to recite the
+  /// current verse, verifies it once they pause or finish, then either
+  /// advances to the next verse or asks them to respeak the same one.
+  void _processGuidedVerse({required bool flushCurrent}) {
+    print(
+        '[Guided] called flush=$flushCurrent idx=$_currentMemorizationVerseIndex '
+        'mode=$_isMemorizationMode completing=$_isCompletingMemorization '
+        'processing=$_isProcessingContinuousResult '
+        'recognizedLen=${_recognizedText?.length} '
+        'baseline=$_guidedBaselineWordCount');
+    if (!mounted ||
+        !_isMemorizationMode ||
+        _isCompletingMemorization ||
+        _isProcessingContinuousResult ||
+        verses == null ||
+        verses!.isEmpty ||
+        _normalizedSurahVerseWords.isEmpty) {
+      print('[Guided] aborted by guard');
+      return;
+    }
+
+    final verseIdx = _currentMemorizationVerseIndex;
+    if (verseIdx >= verses!.length) {
+      print('[Guided] aborted: index past end');
+      return;
+    }
+
+    final spokenText = _recognizedText?.trim() ?? '';
+    if (spokenText.isEmpty) {
+      print('[Guided] aborted: empty recognized text');
+      return;
+    }
+
+    final allSpokenWords =
+        MemorizationService.normalizeAndSplitWords(spokenText);
+
+    // The recognizer can restart its session mid-listening, resetting
+    // recognizedWords to a fresh string. If the text no longer starts with
+    // what we already consumed, the word cursor is stale — reset it.
+    final baseText = _guidedBaselineText;
+    if (baseText != null &&
+        baseText.isNotEmpty &&
+        !spokenText.startsWith(baseText)) {
+      print('[Guided] recognized text reset — clearing baseline '
+          '(baseline=$_guidedBaselineWordCount words)');
+      _guidedBaselineWordCount = 0;
+      _guidedBaselineText = null;
+    }
+
+    final available = allSpokenWords.length - _guidedBaselineWordCount;
+    print('[Guided] allSpoken=${allSpokenWords.length} available=$available');
+    if (available <= 0) return;
+
+    final verseWords = _normalizedSurahVerseWords[verseIdx];
+    if (verseWords.isEmpty) {
+      // Skip empty entries defensively
+      setState(() => _currentMemorizationVerseIndex++);
+      return;
+    }
+
+    // Score only the words spoken for this verse attempt (plus a small
+    // allowance for extra words like "ameen" or basmala).
+    final take = (verseWords.length + 6).clamp(1, available);
+    final slice = allSpokenWords.sublist(
+        _guidedBaselineWordCount, _guidedBaselineWordCount + take);
+    final score = MemorizationService.calculateSimilarity(
+        verses![verseIdx].textUthmani, slice.join(' '));
+
+    // Accept only when the recognizer has delivered the full verse —
+    // accepting early leaks the verse's tail words into the next verse's
+    // attempt and produces false "incorrect" judgments. Any attempt that
+    // stops before the full verse (silence flush) is treated the same as
+    // an incorrect recitation.
+    final heardEnough = available >= verseWords.length;
+    final overrun = available > verseWords.length + 12;
+
+    print('[Memorization] Guided verse ${verseIdx + 1}: score=$score '
+        'available=$available verseWords=${verseWords.length} '
+        'flush=$flushCurrent');
+
+    _isProcessingContinuousResult = true;
+    try {
+      if (score >= 65.0 && heardEnough) {
+        // Correct — consume the attempt words and advance to next verse
+        final now = DateTime.now();
+        final consumed =
+            (_guidedBaselineWordCount + take).clamp(0, allSpokenWords.length);
+        setState(() {
+          _memorizedVerseIndices.add(verseIdx);
+          _incorrectVerseIndices.remove(verseIdx);
+          _verseRevealStartTimes[verseIdx] = now;
+          _lastRecitedVerseIndex = verseIdx;
+          _lastIncorrectVerseNumber = null;
+          _showErrorIndicator = false;
+          _processedSpokenWordCount = consumed;
+          _guidedBaselineWordCount = consumed;
+          _guidedBaselineText = spokenText;
+          _currentMemorizationVerseIndex = verseIdx + 1;
+        });
+        _ensureFadeTimer();
+
+        MemorizationService.saveMemorizationProgress(
+          surahId: widget.surahId.toString(),
+          verseNumber: verses![verseIdx].id,
+          similarity: score,
+          recognizedText: spokenText,
+        );
+
+        print('[Memorization] Verse ${verseIdx + 1} correct — advancing');
+
+        if (_currentMemorizationVerseIndex >= verses!.length) {
+          // Reached the end of the surah — complete after brief reveal
+          _isCompletingMemorization = true;
+          _silenceTimer?.cancel();
+          _restartDebounceTimer?.cancel();
+          _resultDisplayTimer?.cancel();
+          _resultDisplayTimer =
+              Timer(const Duration(milliseconds: 700), () async {
+            if (!mounted || !_isMemorizationMode) return;
+            await _stopMemorizationMode(clearProgress: true);
+            if (mounted) {
+              _showMemorizationResultDialog();
+            }
+          });
+        } else {
+          _navigateMemorizationToVersePage(_currentMemorizationVerseIndex);
+        }
+      } else if ((flushCurrent && available >= 1) || overrun) {
+        // The attempt stopped before completing the verse, diverged
+        // from it, or a full-length attempt scored too low — mark
+        // incorrect, discard the attempt words, and ask to respeak.
+        setState(() {
+          _incorrectVerseIndices.add(verseIdx);
+          _memorizedVerseIndices.remove(verseIdx);
+          _lastIncorrectVerseNumber = verseIdx + 1;
+          _showErrorIndicator = true;
+          _processedSpokenWordCount = allSpokenWords.length;
+          _guidedBaselineWordCount = allSpokenWords.length;
+          _guidedBaselineText = spokenText;
+        });
+
+        _errorBannerTimer?.cancel();
+        _errorBannerTimer = Timer(const Duration(seconds: 2), () {
+          if (mounted && _isMemorizationMode) {
+            setState(() {
+              _lastIncorrectVerseNumber = null;
+              _showErrorIndicator = false;
+            });
+          }
+        });
+
+        print('[Memorization] Verse ${verseIdx + 1} incorrect — respeak');
+      }
+      // Otherwise the attempt is still in progress — keep listening.
+    } finally {
+      _isProcessingContinuousResult = false;
+    }
+  }
+
+  /// Shows the end-of-surah result: if any verses were recited
+  /// incorrectly they are listed so the user knows which ones to review.
+  void _showMemorizationResultDialog() {
+    final isEnglish = Globals.languageState!;
+    final wrong = _incorrectVerseIndices.toList()..sort();
+    if (wrong.isEmpty) {
+      _showCompletionDialog();
+      return;
+    }
+
+    final wrongLabels = wrong
+        .map((i) => isEnglish ? '${i + 1}' : _toArabicNumber(i + 1, false))
+        .join(isEnglish ? ', ' : '، ');
+
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) {
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 260),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  _primaryColor,
+                  _primaryColor.withOpacity(0.8),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: _primaryColor.withOpacity(0.3),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+              border: Border.all(
+                color: Colors.white.withOpacity(0.2),
+                width: 1,
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.2),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(
+                      Icons.error_outline,
+                      color: Colors.white,
+                      size: 32,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    isEnglish ? 'Recitation Finished' : 'انتهت التلاوة',
+                    style: GoogleFonts.getFont(
+                      fontFamily,
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    isEnglish
+                        ? 'You were not fully successful — these verses need review:'
+                        : 'لم تكن متقناً تماماً — هذه الآيات تحتاج مراجعة:',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.getFont(
+                      fontFamily,
+                      color: Colors.white.withOpacity(0.9),
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.14),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      isEnglish
+                          ? 'Verses: $wrongLabels'
+                          : 'الآيات: $wrongLabels',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.getFont(
+                        fontFamily,
+                        color: const Color(0xFFFFD54F),
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            side: const BorderSide(color: Colors.white70),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: () => Navigator.pop(dialogContext),
+                          child: Text(
+                            isEnglish ? 'Close' : 'إغلاق',
+                            style: GoogleFonts.getFont(
+                              fontFamily,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: _primaryColor,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: () {
+                            final firstWrong = wrong.first;
+                            Navigator.pop(dialogContext);
+                            _startMemorizationFromVerse(firstWrong);
+                          },
+                          child: Text(
+                            isEnglish ? 'Review them' : 'راجعها',
+                            style: GoogleFonts.getFont(
+                              fontFamily,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _stopMemorizationMode({bool clearProgress = false}) async {
+    _silenceTimer?.cancel();
+    _restartDebounceTimer?.cancel();
+    _resultDisplayTimer?.cancel();
+    _errorBannerTimer?.cancel();
+    _fadeTimer?.cancel();
+    _fadeTimer = null;
+    _stopWaveformAnimation();
+
+    // Save last memorization position before stopping
+    if (clearProgress) {
+      _lastMemorizationVerseIndex = null;
+      _lastRecitedVerseIndex = null;
+    } else {
+      final maxIdx = (verses?.length ?? 1) - 1;
+      _lastMemorizationVerseIndex =
+          _currentMemorizationVerseIndex.clamp(0, maxIdx < 0 ? 0 : maxIdx);
+    }
+    await _saveMemorizationPosition();
+
+    await MemorizationService.stopListening();
+    await MemorizationService.unmuteSystemBeep();
+    if (mounted) {
+      setState(() {
+        _isMemorizationMode = false;
+        _isRecording = false;
+        _isVerifying = false;
+        _showMemorizationResult = false;
+        _showErrorIndicator = false;
+        _isCompletingMemorization = false;
+        _isProcessingContinuousResult = false;
+        _lastIncorrectVerseNumber = null;
+        _processedSpokenWordCount = 0;
+        _guidedBaselineWordCount = 0;
+        _guidedBaselineText = null;
+        _soundLevel = 0.0;
+        _soundHistory.clear();
+        _recognizedText = null;
+        _similarityScore = 0.0;
+        _memorizationHideStartTime = null;
+        _verseRevealStartTimes.clear();
+        _lastSnackbarTime = null;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _syncPageControllerToCurrentPage();
+      });
+    }
+  }
+
+  Future<void> _saveMemorizationPosition() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('memorization_last_verse_${widget.surahId}',
+          _lastMemorizationVerseIndex ?? -1);
+      await prefs.setInt('memorization_last_recited_${widget.surahId}',
+          _lastRecitedVerseIndex ?? -1);
+      await prefs.setInt('memorization_start_verse_${widget.surahId}',
+          _memorizationStartIndex);
+    } catch (e) {
+      print('[Memorization] Error saving position: $e');
+    }
+  }
+
+  Future<void> _loadMemorizationPosition() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final lastVerse =
+          prefs.getInt('memorization_last_verse_${widget.surahId}');
+      _lastMemorizationVerseIndex =
+          (lastVerse == null || lastVerse < 0) ? null : lastVerse;
+      final lastRecited =
+          prefs.getInt('memorization_last_recited_${widget.surahId}');
+      _lastRecitedVerseIndex =
+          (lastRecited == null || lastRecited < 0) ? null : lastRecited;
+      _memorizationStartIndex =
+          prefs.getInt('memorization_start_verse_${widget.surahId}') ?? 0;
+    } catch (e) {
+      print('[Memorization] Error loading position: $e');
+    }
+  }
+
+  Future<void> _loadTeacherPosition() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final lastVerse = prefs.getInt('$_teacherLastVerseKey${widget.surahId}');
+      _teacherLastVerseIndex =
+          (lastVerse == null || lastVerse < 0) ? null : lastVerse;
+      final lastRecited =
+          prefs.getInt('$_teacherLastRecitedKey${widget.surahId}');
+      _teacherLastRecitedIndex =
+          (lastRecited == null || lastRecited < 0) ? null : lastRecited;
+    } catch (e) {
+      print('[Teacher] Error loading position: $e');
+    }
+  }
+
+  Future<void> _saveTeacherPosition() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('$_teacherLastVerseKey${widget.surahId}',
+          _teacherLastVerseIndex ?? -1);
+      await prefs.setInt('$_teacherLastRecitedKey${widget.surahId}',
+          _teacherLastRecitedIndex ?? -1);
+    } catch (e) {
+      print('[Teacher] Error saving position: $e');
+    }
+  }
+
+  Future<void> _startTeacherFromVerse(int verseIndex) async {
+    setState(() {
+      _teacherLastVerseIndex = verseIndex;
+      _teacherLastRecitedIndex = null;
+      _teacherVerseIndex = verseIndex;
+    });
+    await _saveTeacherPosition();
+    await _startTeacherMode(skipInfoDialog: true);
+  }
+
+  Future<bool> _showTeacherResumeDialog() async {
+    final isEnglish = Globals.languageState!;
+
+    final resumeIndex = _teacherLastVerseIndex;
+    final lastRecitedIndex = _teacherLastRecitedIndex;
+    final hasResume = resumeIndex != null && resumeIndex >= 0;
+    final hasRecited = lastRecitedIndex != null && lastRecitedIndex >= 0;
+
+    if (!hasResume && !hasRecited) {
+      _showPrimarySnackBar(
+          isEnglish ? 'No saved progress' : 'لا يوجد تقدم محفوظ');
+      return false;
+    }
+
+    String verseTextAt(int index) {
+      if (verses == null || index < 0 || index >= verses!.length) return '';
+      return verses![index].textUthmani;
+    }
+
+    final shouldResume = await showDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) {
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 280),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  primaryColor,
+                  primaryColor.withOpacity(0.8),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: primaryColor.withOpacity(0.3),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
+                ),
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.1),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+              border: Border.all(
+                color: Colors.white.withOpacity(0.2),
+                width: 1,
+              ),
+            ),
+            child: Stack(
+              children: [
+                // Decorative pattern
+                Positioned(
+                  top: -20,
+                  right: -20,
+                  child: Container(
+                    width: 60,
+                    height: 60,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withOpacity(0.1),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: -15,
+                  left: -15,
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withOpacity(0.08),
+                    ),
+                  ),
+                ),
+
+                // Main content
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Header with icon and title
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.2),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(
+                              Icons.history,
+                              color: Colors.white,
+                              size: 28,
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Text(
+                              isEnglish ? 'Resume Teacher' : 'استئناف المعلم',
+                              style: GoogleFonts.getFont(
+                                fontFamily,
+                                color: Colors.white,
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                shadows: [
+                                  Shadow(
+                                    color: Colors.black.withOpacity(0.2),
+                                    blurRadius: 4,
+                                    offset: const Offset(1, 1),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      const Divider(height: 1, color: Colors.white24),
+                      const SizedBox(height: 20),
+
+                      // Last recited verse
+                      if (hasRecited) ...[
+                        _buildResumeVerseBox(
+                          isEnglish: isEnglish,
+                          label: isEnglish
+                              ? 'Last verse you recited:'
+                              : 'آخر آية سمعتها:',
+                          verseNumber: lastRecitedIndex! + 1,
+                          verseText: verseTextAt(lastRecitedIndex!),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+
+                      // Next verse to recite - number only so it isn't spoiled
+                      if (hasResume) ...[
+                        _buildResumeVerseBox(
+                          isEnglish: isEnglish,
+                          label: isEnglish
+                              ? 'You will resume from:'
+                              : 'هتكمّل من:',
+                          verseNumber: resumeIndex! + 1,
+                          verseText: '',
+                          isNextVerse: true,
+                        ),
+                      ],
+                      const SizedBox(height: 24),
+
+                      // Resume button
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Colors.white.withOpacity(0.3),
+                            width: 1,
+                          ),
+                        ),
+                        child: TextButton(
+                          onPressed: () {
+                            setState(() {
+                              _teacherVerseIndex = _teacherLastVerseIndex ?? 0;
+                            });
+                            Navigator.pop(dialogContext, true);
+                          },
+                          child: Text(
+                            isEnglish ? 'Resume' : 'استئناف',
+                            style: GoogleFonts.getFont(
+                              fontFamily,
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Start from beginning button
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Colors.white.withOpacity(0.2),
+                          ),
+                        ),
+                        child: TextButton(
+                          onPressed: () async {
+                            setState(() {
+                              _teacherLastVerseIndex = null;
+                              _teacherLastRecitedIndex = null;
+                              _teacherVerseIndex = 0;
+                            });
+                            await _saveTeacherPosition();
+                            if (dialogContext.mounted) {
+                              Navigator.pop(dialogContext, true);
+                            }
+                          },
+                          child: Text(
+                            isEnglish
+                                ? 'Restart from Beginning'
+                                : 'إعادة من البداية',
+                            style: GoogleFonts.getFont(
+                              fontFamily,
+                              color: Colors.white.withOpacity(0.8),
+                              fontWeight: FontWeight.w500,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          )
+              .animate()
+              .slideY(
+                  begin: 1.0,
+                  end: 0.0,
+                  duration: 500.ms,
+                  curve: Curves.elasticOut)
+              .fadeIn(duration: 500.ms),
+        );
+      },
+    );
+    return shouldResume ?? false;
+  }
+
+  // ==================== Quran Teacher Mode (مصحف المعلم) ====================
+
+  void _setupTeacherAudioListener() {
+    _teacherAudioPlayer.onPlayerComplete.listen((_) {
+      print('[Teacher] Audio playback completed');
+      if (mounted &&
+          _isTeacherMode &&
+          _teacherAwaitingAudio &&
+          !_teacherListening &&
+          !_teacherEvaluating) {
+        // Clear the awaiting flag BEFORE calling startListening,
+        // because _teacherStartListening guards on it.
+        setState(() => _teacherAwaitingAudio = false);
+        // Teacher finished reciting — hide the verse for the user's turn
+        _setTeacherVerseHidden(true);
+        _teacherStartListening();
+      } else {
+        print('[Teacher] Complete ignored '
+            '(mounted=$mounted, mode=$_isTeacherMode, '
+            'awaiting=$_teacherAwaitingAudio, listening=$_teacherListening, '
+            'evaluating=$_teacherEvaluating)');
+      }
+    });
+    _teacherAudioPlayer.onPlayerStateChanged.listen((state) {
+      print('[Teacher] Player state: $state');
+    });
+  }
+
+  Future<void> _toggleTeacherMode() async {
+    if (_isTeacherMode) {
+      await _stopTeacherMode();
+    } else {
+      await _startTeacherMode();
+    }
+  }
+
+  Future<void> _startTeacherMode({bool skipInfoDialog = false}) async {
+    if (_isMemorizationMode) {
+      await _stopMemorizationMode();
+    }
+    if (verses == null || verses!.isEmpty) return;
+
+    // Show info dialog on first time (includes internet warning and explanation of save/resume)
+    if (!skipInfoDialog) {
+      await _showTeacherInfoDialog();
+      if (!mounted) return;
+    }
+
+    // Check for saved progress and show resume dialog (like tasme3)
+    if (!skipInfoDialog &&
+        (_teacherLastVerseIndex != null || _teacherLastRecitedIndex != null)) {
+      final shouldStart = await _showTeacherResumeDialog();
+      if (!mounted || !shouldStart) return;
+    }
+
+    // Same reader dialog used for verse playback
+    final readerKey = await _pickVerseReaderKey();
+    print('[Teacher] Reader picked: $readerKey');
+    if (readerKey == null || !mounted) return;
+
+    // Check microphone permission
+    final status = await Permission.microphone.status;
+    if (!status.isGranted) {
+      final result = await Permission.microphone.request();
+      if (!result.isGranted) {
+        _showPermissionDialog();
+        return;
+      }
+    }
+
+    if (!_isMemorizationInitialized) {
+      final initialized = await MemorizationService.initialize();
+      if (!initialized) {
+        _showMemorizationErrorDialog();
+        return;
+      }
+      _isMemorizationInitialized = true;
+    }
+
+    await MemorizationService.muteSystemBeep();
+
+    setState(() {
+      _isTeacherMode = true;
+      _teacherVerseIndex = _teacherLastVerseIndex ?? 0;
+      _teacherReaderKey = readerKey;
+      _teacherListening = false;
+      _teacherAwaitingAudio = false;
+      _teacherEvaluating = false;
+      _teacherHeardText = '';
+      _soundHistory.clear();
+      _teacherVerseHidden = false;
+      _teacherVerseAnimStart = null;
+    });
+
+    print('[Teacher] Mode started, playing verse index $_teacherVerseIndex');
+    await _teacherPlayCurrentVerse();
+  }
+
+  Future<void> _teacherPlayCurrentVerse() async {
+    print('[Teacher] playCurrentVerse called (index=$_teacherVerseIndex)');
+    if (!mounted ||
+        !_isTeacherMode ||
+        verses == null ||
+        _teacherVerseIndex < 0 ||
+        _teacherVerseIndex >= verses!.length) {
+      print('[Teacher] playCurrentVerse aborted by guard');
+      return;
+    }
+
+    _teacherSilenceTimer?.cancel();
+    _teacherRetryTimer?.cancel();
+    await MemorizationService.stopListening();
+    await _teacherAudioPlayer.stop();
+
+    setState(() {
+      _teacherListening = false;
+      _teacherAwaitingAudio = true;
+      _teacherEvaluating = false;
+      _teacherHeardText = '';
+    });
+
+    final readerKey = _teacherReaderKey;
+    if (readerKey == null) return;
+
+    final globalVerseNumber =
+        await _getGlobalVerseNumber(widget.surahId, _teacherVerseIndex + 1);
+    if (!mounted || !_isTeacherMode) return;
+
+    final edition = _editionForReader(readerKey);
+    final bitrate = _bitrateForReader(readerKey);
+    final verseUrl =
+        'https://cdn.islamic.network/quran/audio/$bitrate/$edition/$globalVerseNumber.mp3';
+
+    final localVersePath =
+        await _teacherVerseAudioPath(readerKey, _teacherVerseIndex + 1);
+    final localVerseFile = File(localVersePath);
+    final hasLocalVerse =
+        await localVerseFile.exists() && await localVerseFile.length() > 0;
+    if (!mounted || !_isTeacherMode) return;
+    if (hasLocalVerse) {
+      print('[Teacher] Playing local verse audio: $localVersePath');
+      await _teacherAudioPlayer.play(DeviceFileSource(localVersePath));
+    } else {
+      print('[Teacher] Playing verse audio: $verseUrl');
+      await _teacherAudioPlayer.play(UrlSource(verseUrl));
+    }
+    print('[Teacher] play() call completed');
+  }
+
+  Future<void> _teacherStartListening() async {
+    print('[Teacher] startListening called '
+        '(mounted=$mounted, mode=$_isTeacherMode, '
+        'listening=$_teacherListening, evaluating=$_teacherEvaluating, '
+        'awaiting=$_teacherAwaitingAudio, verses=${verses?.length}, '
+        'index=$_teacherVerseIndex)');
+    if (!mounted ||
+        !_isTeacherMode ||
+        _teacherListening ||
+        _teacherEvaluating ||
+        _teacherAwaitingAudio ||
+        verses == null ||
+        _teacherVerseIndex >= verses!.length) {
+      print('[Teacher] startListening aborted by guard');
+      return;
+    }
+
+    setState(() {
+      _teacherListening = true;
+      _teacherAwaitingAudio = false;
+      _teacherHeardText = '';
+    });
+    _startWaveformAnimation();
+
+    final success = await MemorizationService.startListening(
+      onResult: (text, isFinal) {
+        if (!mounted || !_isTeacherMode) return;
+        print('[Teacher] Recognized: "$text" (final: $isFinal)');
+        _teacherHeardText = text;
+        _teacherSilenceTimer?.cancel();
+        if (isFinal) {
+          _teacherEvaluate();
+          return;
+        }
+        // User paused — evaluate after a short silence
+        _teacherSilenceTimer =
+            Timer(const Duration(milliseconds: 1200), _teacherEvaluate);
+      },
+      onListeningStart: () {
+        if (!mounted || !_isTeacherMode) return;
+        setState(() => _teacherListening = true);
+      },
+      onError: (error) {
+        print('[Teacher] Listen error: $error');
+        if (!mounted || !_isTeacherMode) return;
+        _teacherScheduleListeningRetry();
+      },
+    );
+
+    print('[Teacher] startListening result: $success');
+    if (!success && mounted && _isTeacherMode) {
+      _teacherScheduleListeningRetry();
+    }
+  }
+
+  void _teacherScheduleListeningRetry() {
+    print('[Teacher] Scheduling listening retry in 800ms');
+    _teacherRetryTimer?.cancel();
+    _teacherRetryTimer = Timer(const Duration(milliseconds: 500), () {
+      if (mounted &&
+          _isTeacherMode &&
+          !_teacherAwaitingAudio &&
+          !_teacherEvaluating) {
+        _teacherStartListening();
+      }
+    });
+  }
+
+  Future<void> _teacherEvaluate() async {
+    print('[Teacher] evaluate called '
+        '(evaluating=$_teacherEvaluating, awaiting=$_teacherAwaitingAudio, '
+        'heard="$_teacherHeardText")');
+    if (!mounted ||
+        !_isTeacherMode ||
+        _teacherEvaluating ||
+        _teacherAwaitingAudio ||
+        verses == null ||
+        _teacherVerseIndex >= verses!.length) {
+      return;
+    }
+
+    _teacherSilenceTimer?.cancel();
+    final heard = _teacherHeardText.trim();
+    print('[Teacher] Heard text: "$heard"');
+
+    if (heard.isEmpty) {
+      print('[Teacher] No speech — restarting listening');
+      // No speech detected — keep listening for the same verse
+      await MemorizationService.stopListening();
+      if (mounted && _isTeacherMode) {
+        setState(() => _teacherListening = false);
+        _teacherStartListening();
+      }
+      return;
+    }
+
+    _teacherEvaluating = true;
+    await MemorizationService.stopListening();
+    if (!mounted) return;
+
+    setState(() {
+      _teacherListening = false;
+      _teacherEvaluating = true;
+    });
+
+    final verse = verses![_teacherVerseIndex];
+    // Same verification as tasme3 guided mode: the user must recite the
+    // full verse — a partial attempt is incorrect, and the score must
+    // reach the same threshold.
+    final heardWords = MemorizationService.normalizeAndSplitWords(heard);
+    final verseWords =
+        MemorizationService.normalizeAndSplitWords(verse.textUthmani);
+    final heardEnough = heardWords.length >= verseWords.length;
+    final take = heardWords.isEmpty
+        ? 0
+        : (verseWords.length + 6).clamp(1, heardWords.length);
+    final spokenSlice = take == 0 ? '' : heardWords.sublist(0, take).join(' ');
+    final score =
+        MemorizationService.calculateSimilarity(verse.textUthmani, spokenSlice);
+    final isCorrect = score >= 65.0 && heardEnough;
+    print('[Teacher] Verse ${_teacherVerseIndex + 1} score: $score '
+        'heardWords=${heardWords.length}/${verseWords.length} '
+        '(${isCorrect ? 'CORRECT' : 'WRONG'})');
+
+    await Future.delayed(const Duration(milliseconds: 300));
+
+    if (!mounted || !_isTeacherMode) return;
+
+    setState(() {
+      _teacherEvaluating = false;
+      if (isCorrect) {
+        _teacherLastRecitedIndex = _teacherVerseIndex;
+        _teacherLastVerseIndex = _teacherVerseIndex + 1;
+        _teacherVerseIndex += 1;
+        // Recited verse revealed; next verse stays visible during
+        // the teacher's playback, then hides on completion.
+        _teacherVerseHidden = false;
+        _teacherVerseAnimStart = null;
+        _saveTeacherPosition();
+      }
+    });
+
+    if (isCorrect) {
+      print('[Teacher] Advancing to verse ${_teacherVerseIndex + 2}');
+      _teacherShowResultFeedback('correct');
+      if (_teacherVerseIndex >= verses!.length) {
+        await _stopTeacherMode();
+        if (mounted) _showTeacherCompletionDialog();
+        return;
+      }
+      _navigateMemorizationToVersePage(_teacherVerseIndex);
+      await _teacherPlayCurrentVerse();
+    } else {
+      _teacherShowResultFeedback('wrong');
+      // Reveal the verse while the teacher repeats it — it hides again
+      // when the replay finishes (onPlayerComplete).
+      _setTeacherVerseHidden(false);
+      await _teacherPlayCurrentVerse();
+    }
+  }
+
+  void _teacherShowResultFeedback(String kind) {
+    _teacherResultTimer?.cancel();
+    setState(() => _teacherFeedback = kind);
+    _teacherResultTimer =
+        Timer(Duration(milliseconds: kind == 'correct' ? 1200 : 2200), () {
+      if (mounted && _isTeacherMode) {
+        setState(() => _teacherFeedback = null);
+      }
+    });
+  }
+
+  Future<void> _stopTeacherMode() async {
+    print('[Teacher] Stopping teacher mode');
+    _teacherSilenceTimer?.cancel();
+    _teacherRetryTimer?.cancel();
+    _teacherResultTimer?.cancel();
+    await MemorizationService.stopListening();
+    await _teacherAudioPlayer.stop();
+    _stopWaveformAnimation();
+    await MemorizationService.unmuteSystemBeep();
+    if (mounted) {
+      setState(() {
+        _isTeacherMode = false;
+        _teacherListening = false;
+        _teacherAwaitingAudio = false;
+        _teacherEvaluating = false;
+        _teacherHeardText = '';
+        _teacherFeedback = null;
+        _teacherVerseHidden = false;
+        _teacherVerseAnimStart = null;
+      });
+    }
+  }
+
+  void _showTeacherCompletionDialog() {
+    final isEnglish = Globals.languageState!;
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) {
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 240),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  _primaryColor,
+                  _primaryColor.withOpacity(0.8),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: _primaryColor.withOpacity(0.3),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+              border: Border.all(
+                color: Colors.white.withOpacity(0.2),
+                width: 1,
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.2),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(
+                      Icons.workspace_premium,
+                      color: Colors.white,
+                      size: 32,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    isEnglish ? 'Surah Completed!' : 'تم إتمام السورة!',
+                    style: GoogleFonts.getFont(
+                      fontFamily,
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    isEnglish
+                        ? 'You recited the whole Surah with the teacher.'
+                        : 'لقد ردّدت السورة كاملة مع المعلم.',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.getFont(
+                      fontFamily,
+                      color: Colors.white.withOpacity(0.9),
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: _primaryColor,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: () => Navigator.pop(dialogContext),
+                      child: Text(
+                        isEnglish ? 'Done' : 'تم',
+                        style: GoogleFonts.getFont(
+                          fontFamily,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // Alpha for the current teacher-mode verse: hidden while the user must
+  // recite, revealed when the recitation is correct or being repeated.
+  double _teacherVerseAlpha(int verseIndex) {
+    if (!_isTeacherMode || verseIndex != _teacherVerseIndex) return 1.0;
+    final start = _teacherVerseAnimStart;
+    if (start == null) return _teacherVerseHidden ? 0.0 : 1.0;
+    final t = (DateTime.now().difference(start).inMilliseconds /
+            _memorizationFadeDuration.inMilliseconds)
+        .clamp(0.0, 1.0);
+    return _teacherVerseHidden ? 1.0 - t : t;
+  }
+
+  void _setTeacherVerseHidden(bool hidden) {
+    if (_teacherVerseHidden == hidden) return;
+    setState(() {
+      _teacherVerseHidden = hidden;
+      _teacherVerseAnimStart = DateTime.now();
+    });
+    _ensureFadeTimer();
+  }
+
+  Widget _buildTeacherStatusBanner() {
+    final isEnglish = Globals.languageState!;
+    final verseNumber = (_teacherVerseIndex + 1).clamp(1, verses?.length ?? 1);
+    final arNum = _toArabicNumber(verseNumber, false);
+
+    String text;
+    Color color;
+    IconData icon;
+
+    if (_teacherFeedback == 'correct') {
+      text = isEnglish ? 'Well done!' : 'أحسنت!';
+      color = Colors.green.shade700;
+      icon = Icons.check_circle;
+    } else if (_teacherFeedback == 'wrong') {
+      text = isEnglish
+          ? 'Not quite — listen to the teacher again'
+          : 'ليست صحيحة — استمع إلى المعلم';
+      color = Colors.red;
+      icon = Icons.replay;
+    } else if (_teacherEvaluating) {
+      text = isEnglish
+          ? 'Checking your recitation...'
+          : 'جاري التحقق من تلاوتك...';
+      color = Colors.orange;
+      icon = Icons.hourglass_top;
+    } else if (_teacherAwaitingAudio) {
+      text = isEnglish ? 'Listen to the teacher...' : 'استمع إلى المعلم...';
+      color = _primaryColor;
+      icon = Icons.record_voice_over;
+    } else if (_teacherListening) {
+      text = isEnglish
+          ? 'Now you — recite verse $verseNumber'
+          : 'الآن دورك — ردّد الآية $arNum';
+      color = Colors.green.shade700;
+      icon = Icons.mic;
+    } else {
+      text = isEnglish
+          ? 'Quran Teacher — verse $verseNumber'
+          : 'مصحف المعلم — الآية $arNum';
+      color = _primaryColor;
+      icon = Icons.school;
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withOpacity(0.35), width: 1),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              text,
+              style: GoogleFonts.getFont(
+                fontFamily,
+                color: color,
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+              ),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showPermissionDialog() {
+    final isEnglish = Globals.languageState!;
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(isEnglish ? 'Microphone Permission' : 'إذن الميكروفون'),
+        content: Text(
+          isEnglish
+              ? 'Microphone permission is required for memorization feature.'
+              : 'إذن الميكروفون مطلوب لميزة التسميع.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(isEnglish ? 'Cancel' : 'إلغاء'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              openAppSettings();
+            },
+            child: Text(isEnglish ? 'Settings' : 'الإعدادات'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showMemorizationErrorDialog() {
+    final isEnglish = Globals.languageState!;
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(isEnglish ? 'Error' : 'خطأ'),
+        content: Text(
+          isEnglish
+              ? 'Speech recognition is not available on this device.'
+              : 'التعرف على الصوت غير متاح على هذا الجهاز.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(isEnglish ? 'OK' : 'حسناً'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showCompletionDialog() {
+    final isEnglish = Globals.languageState!;
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) {
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 280),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  primaryColor,
+                  primaryColor.withOpacity(0.8),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: primaryColor.withOpacity(0.3),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
+                ),
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.1),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+              border: Border.all(
+                color: Colors.white.withOpacity(0.2),
+                width: 1,
+              ),
+            ),
+            child: Stack(
+              children: [
+                // Decorative pattern
+                Positioned(
+                  top: -20,
+                  right: -20,
+                  child: Container(
+                    width: 60,
+                    height: 60,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withOpacity(0.1),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: -15,
+                  left: -15,
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withOpacity(0.08),
+                    ),
+                  ),
+                ),
+
+                // Main content
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Header with icon and title
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.2),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(
+                              Icons.celebration,
+                              color: Colors.white,
+                              size: 28,
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Text(
+                              isEnglish
+                                  ? 'Memorization Complete!'
+                                  : 'اكتمل التسميع!',
+                              style: GoogleFonts.getFont(
+                                fontFamily,
+                                color: Colors.white,
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                shadows: [
+                                  Shadow(
+                                    color: Colors.black.withOpacity(0.2),
+                                    blurRadius: 4,
+                                    offset: const Offset(1, 1),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      const Divider(height: 1, color: Colors.white24),
+                      const SizedBox(height: 20),
+
+                      // Message content
+                      Text(
+                        _incorrectVerseIndices.isEmpty
+                            ? (isEnglish
+                                ? 'You have recited all verses. Great job!'
+                                : 'لقد سمّعت جميع الآيات. أحسنت!')
+                            : (isEnglish
+                                ? 'Completed! Correct: ${_memorizedVerseIndices.length}, Incorrect: ${_incorrectVerseIndices.length}'
+                                : 'انتهى التسميع! صحيح: ${_toArabicNumber(_memorizedVerseIndices.length, false)}، غير صحيح: ${_toArabicNumber(_incorrectVerseIndices.length, false)}'),
+                        style: GoogleFonts.getFont(
+                          fontFamily,
+                          color: Colors.white,
+                          fontSize: 16,
+                          height: 1.6,
+                          fontWeight: FontWeight.w500,
+                          shadows: [
+                            Shadow(
+                              color: Colors.black.withOpacity(0.2),
+                              blurRadius: 2,
+                              offset: const Offset(1, 1),
+                            ),
+                          ],
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 24),
+
+                      // Action button
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Colors.white.withOpacity(0.3),
+                            width: 1,
+                          ),
+                        ),
+                        child: TextButton(
+                          onPressed: () => Navigator.pop(dialogContext),
+                          child: Text(
+                            isEnglish ? 'OK' : 'حسناً',
+                            style: GoogleFonts.getFont(
+                              fontFamily,
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Auto-dismiss indicator
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                    ),
+                  )
+                      .animate(onPlay: (controller) => controller.repeat())
+                      .scaleXY(
+                          begin: 1.0,
+                          end: 0.3,
+                          duration: 2000.ms,
+                          curve: Curves.easeInOut)
+                      .then()
+                      .scaleXY(
+                          begin: 0.3,
+                          end: 1.0,
+                          duration: 2000.ms,
+                          curve: Curves.easeInOut),
+                ),
+              ],
+            ),
+          )
+              .animate()
+              .slideY(
+                  begin: 1.0,
+                  end: 0.0,
+                  duration: 500.ms,
+                  curve: Curves.elasticOut)
+              .fadeIn(duration: 500.ms),
+        );
+      },
+    );
+  }
+
+  // Removed old dialog methods - no longer using dialogs for memorization
+
+  Future<void> _showMemorizationInfoDialog() async {
+    final isEnglish = Globals.languageState!;
+    final prefs = await SharedPreferences.getInstance();
+    final hasShown = prefs.getBool(_memorizationInfoShownKey) ?? false;
+
+    if (hasShown) return;
+
+    await prefs.setBool(_memorizationInfoShownKey, true);
+
+    if (!mounted) return;
+
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) {
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 380),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  primaryColor,
+                  primaryColor.withOpacity(0.8),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: primaryColor.withOpacity(0.3),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
+                ),
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.1),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+              border: Border.all(
+                color: Colors.white.withOpacity(0.2),
+                width: 1,
+              ),
+            ),
+            child: Stack(
+              children: [
+                // Decorative pattern
+                Positioned(
+                  top: -20,
+                  right: -20,
+                  child: Container(
+                    width: 60,
+                    height: 60,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withOpacity(0.1),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: -15,
+                  left: -15,
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withOpacity(0.08),
+                    ),
+                  ),
+                ),
+
+                // Main content
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Header with icon and title
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.2),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(
+                              Icons.record_voice_over,
+                              color: Colors.white,
+                              size: 28,
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Text(
+                              isEnglish ? 'Memorization Mode' : 'وضع التسميع',
+                              style: GoogleFonts.getFont(
+                                fontFamily,
+                                color: Colors.white,
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                shadows: [
+                                  Shadow(
+                                    color: Colors.black.withOpacity(0.2),
+                                    blurRadius: 4,
+                                    offset: const Offset(1, 1),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      const Divider(height: 1, color: Colors.white24),
+                      const SizedBox(height: 20),
+
+                      // Instructions content
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildInfoRow(
+                            icon: Icons.visibility_off,
+                            text: isEnglish
+                                ? 'All verses will be hidden'
+                                : 'جميع الآيات ستختفي',
+                          ),
+                          const SizedBox(height: 12),
+                          _buildInfoRow(
+                            icon: Icons.mic,
+                            text: isEnglish
+                                ? 'Recite verses continuously aloud'
+                                : 'اقرأ الآيات متواصلة بصوت عالٍ',
+                          ),
+                          const SizedBox(height: 12),
+                          _buildInfoRow(
+                            icon: Icons.check_circle,
+                            text: isEnglish
+                                ? 'Correct verses will appear'
+                                : 'الآيات الصحيحة ستظهر',
+                          ),
+                          const SizedBox(height: 12),
+                          _buildInfoRow(
+                            icon: Icons.error_outline,
+                            text: isEnglish
+                                ? 'Wrong verses are marked in red while moving to the next'
+                                : 'الآيات الخاطئة تُعلَّم بالأحمر مع الاستمرار للتالية',
+                          ),
+                          const SizedBox(height: 12),
+                          _buildInfoRow(
+                            icon: Icons.save,
+                            text: isEnglish
+                                ? 'Progress is saved automatically when you stop'
+                                : 'يتم حفظ تقدمك تلقائياً عند الإيقاف',
+                          ),
+                          const SizedBox(height: 12),
+                          _buildInfoRow(
+                            icon: Icons.history,
+                            text: isEnglish
+                                ? 'Tap the mic to resume, long press to see options'
+                                : 'اضغط على الميك للاستئناف، اضغط مطولاً لعرض الخيارات',
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      const Divider(height: 1, color: Colors.white24),
+                      const SizedBox(height: 16),
+
+                      // Internet warning section
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.orange.withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: Colors.orange.withOpacity(0.3),
+                            width: 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.wifi,
+                              color: Colors.orange,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                isEnglish
+                                    ? 'Arabic speech recognition requires internet connection'
+                                    : 'التعرف الصوتي العربي يحتاج اتصال إنترنت',
+                                style: GoogleFonts.getFont(
+                                  fontFamily,
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+
+                      // Action button
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Colors.white.withOpacity(0.3),
+                            width: 1,
+                          ),
+                        ),
+                        child: TextButton(
+                          onPressed: () => Navigator.pop(dialogContext),
+                          child: Text(
+                            isEnglish ? 'Got it!' : 'فهمت!',
+                            style: GoogleFonts.getFont(
+                              fontFamily,
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Auto-dismiss indicator
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                    ),
+                  )
+                      .animate(onPlay: (controller) => controller.repeat())
+                      .scaleXY(
+                          begin: 1.0,
+                          end: 0.3,
+                          duration: 2000.ms,
+                          curve: Curves.easeInOut)
+                      .then()
+                      .scaleXY(
+                          begin: 0.3,
+                          end: 1.0,
+                          duration: 2000.ms,
+                          curve: Curves.easeInOut),
+                ),
+              ],
+            ),
+          )
+              .animate()
+              .slideY(
+                  begin: 1.0,
+                  end: 0.0,
+                  duration: 500.ms,
+                  curve: Curves.elasticOut)
+              .fadeIn(duration: 500.ms),
+        );
+      },
+    );
+  }
+
+  Future<void> _showTeacherInfoDialog() async {
+    final isEnglish = Globals.languageState!;
+    final prefs = await SharedPreferences.getInstance();
+    final hasShown = prefs.getBool(_teacherInfoShownKey) ?? false;
+
+    if (hasShown) return;
+
+    await prefs.setBool(_teacherInfoShownKey, true);
+
+    if (!mounted) return;
+
+    await showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) {
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 380),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  primaryColor,
+                  primaryColor.withOpacity(0.8),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: primaryColor.withOpacity(0.3),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
+                ),
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.1),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+              border: Border.all(
+                color: Colors.white.withOpacity(0.2),
+                width: 1,
+              ),
+            ),
+            child: Stack(
+              children: [
+                Positioned(
+                  top: -20,
+                  right: -20,
+                  child: Container(
+                    width: 60,
+                    height: 60,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withOpacity(0.1),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: -15,
+                  left: -15,
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withOpacity(0.08),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.2),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(
+                              Icons.school,
+                              color: Colors.white,
+                              size: 28,
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Text(
+                              isEnglish ? 'Quran Teacher' : 'مصحف المعلم',
+                              style: GoogleFonts.getFont(
+                                fontFamily,
+                                color: Colors.white,
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                shadows: [
+                                  Shadow(
+                                    color: Colors.black.withOpacity(0.2),
+                                    blurRadius: 4,
+                                    offset: const Offset(1, 1),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      const Divider(height: 1, color: Colors.white24),
+                      const SizedBox(height: 20),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildInfoRow(
+                            icon: Icons.record_voice_over,
+                            text: isEnglish
+                                ? 'The teacher recites each verse aloud'
+                                : 'المعلم يقرأ كل آية بصوت عالٍ',
+                          ),
+                          const SizedBox(height: 12),
+                          _buildInfoRow(
+                            icon: Icons.visibility_off,
+                            text: isEnglish
+                                ? 'The verse hides when the teacher finishes'
+                                : 'تختفي الآية بعد ما ينتهي المعلم',
+                          ),
+                          const SizedBox(height: 12),
+                          _buildInfoRow(
+                            icon: Icons.mic,
+                            text: isEnglish
+                                ? 'Recite the full verse back — partial recitation does not count'
+                                : 'ردّد الآية كاملة — التسميع الناقص لا يُحتسب',
+                          ),
+                          const SizedBox(height: 12),
+                          _buildInfoRow(
+                            icon: Icons.check_circle,
+                            text: isEnglish
+                                ? 'Correct → the verse appears and the next one plays'
+                                : 'الصحيحة تظهر وتنتقل للآية التالية',
+                          ),
+                          const SizedBox(height: 12),
+                          _buildInfoRow(
+                            icon: Icons.replay,
+                            text: isEnglish
+                                ? 'Wrong → the verse shows while the teacher repeats it'
+                                : 'الخاطئة تظهر والمعلم يعيدها',
+                          ),
+                          const SizedBox(height: 12),
+                          _buildInfoRow(
+                            icon: Icons.save,
+                            text: isEnglish
+                                ? 'Progress is saved automatically — you can resume later'
+                                : 'يتم حفظ تقدمك تلقائياً — يمكنك الاستئناف لاحقاً',
+                          ),
+                          const SizedBox(height: 12),
+                          _buildInfoRow(
+                            icon: Icons.history,
+                            text: isEnglish
+                                ? 'You can start from any verse using the verse menu'
+                                : 'يمكنك البدء من أي آية باستخدام قائمة الآيات',
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      const Divider(height: 1, color: Colors.white24),
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.orange.withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: Colors.orange.withOpacity(0.3),
+                            width: 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.wifi,
+                              color: Colors.orange,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                isEnglish
+                                    ? 'Verse audio and Arabic speech recognition require internet'
+                                    : 'صوت الآيات والتعرف الصوتي العربي يحتاجان إنترنت',
+                                style: GoogleFonts.getFont(
+                                  fontFamily,
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Colors.white.withOpacity(0.3),
+                            width: 1,
+                          ),
+                        ),
+                        child: TextButton(
+                          onPressed: () => Navigator.pop(dialogContext),
+                          child: Text(
+                            isEnglish ? 'Got it!' : 'فهمت!',
+                            style: GoogleFonts.getFont(
+                              fontFamily,
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          )
+              .animate()
+              .slideY(
+                  begin: 1.0,
+                  end: 0.0,
+                  duration: 500.ms,
+                  curve: Curves.elasticOut)
+              .fadeIn(duration: 500.ms),
+        );
+      },
+    );
+  }
+
+  Future<void> _showMemorizationResumeDialog() async {
+    final isEnglish = Globals.languageState!;
+
+    // Load latest saved position (fields may not be loaded if memorization never started)
+    await _loadMemorizationPosition();
+
+    final resumeIndex = _lastMemorizationVerseIndex;
+    final lastRecitedIndex = _lastRecitedVerseIndex;
+    final hasResume = resumeIndex != null && resumeIndex > 0;
+    final hasRecited = lastRecitedIndex != null && lastRecitedIndex >= 0;
+
+    if (!hasResume && !hasRecited) {
+      _showPrimarySnackBar(
+          isEnglish ? 'No saved progress' : 'لا يوجد تقدم محفوظ');
+      return;
+    }
+
+    String verseTextAt(int index) {
+      if (verses == null || index < 0 || index >= verses!.length) return '';
+      return verses![index].textUthmani;
+    }
+
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) {
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 280),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  primaryColor,
+                  primaryColor.withOpacity(0.8),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: primaryColor.withOpacity(0.3),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
+                ),
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.1),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+              border: Border.all(
+                color: Colors.white.withOpacity(0.2),
+                width: 1,
+              ),
+            ),
+            child: Stack(
+              children: [
+                // Decorative pattern
+                Positioned(
+                  top: -20,
+                  right: -20,
+                  child: Container(
+                    width: 60,
+                    height: 60,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withOpacity(0.1),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: -15,
+                  left: -15,
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withOpacity(0.08),
+                    ),
+                  ),
+                ),
+
+                // Main content
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Header with icon and title
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.2),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(
+                              Icons.history,
+                              color: Colors.white,
+                              size: 28,
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Text(
+                              isEnglish
+                                  ? 'Resume Memorization'
+                                  : 'استئناف التسميع',
+                              style: GoogleFonts.getFont(
+                                fontFamily,
+                                color: Colors.white,
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                shadows: [
+                                  Shadow(
+                                    color: Colors.black.withOpacity(0.2),
+                                    blurRadius: 4,
+                                    offset: const Offset(1, 1),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      const Divider(height: 1, color: Colors.white24),
+                      const SizedBox(height: 20),
+
+                      // Last recited verse (already revealed, safe to show text)
+                      if (hasRecited) ...[
+                        _buildResumeVerseBox(
+                          isEnglish: isEnglish,
+                          label: isEnglish
+                              ? 'Last verse you recited:'
+                              : 'آخر آية سمعتها:',
+                          verseNumber: lastRecitedIndex! + 1,
+                          verseText: verseTextAt(lastRecitedIndex!),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+
+                      // Next verse to recite - number only so it isn't spoiled
+                      if (hasResume) ...[
+                        _buildResumeVerseBox(
+                          isEnglish: isEnglish,
+                          label: isEnglish
+                              ? 'You will resume from:'
+                              : 'هتكمّل التسميع من:',
+                          verseNumber: resumeIndex! + 1,
+                          verseText: '',
+                          isNextVerse: true,
+                        ),
+                      ],
+                      const SizedBox(height: 24),
+
+                      // Resume button
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Colors.white.withOpacity(0.3),
+                            width: 1,
+                          ),
+                        ),
+                        child: TextButton(
+                          onPressed: () {
+                            Navigator.pop(dialogContext);
+                            _startMemorizationModeInternal(
+                                null); // Resume from saved position
+                          },
+                          child: Text(
+                            isEnglish ? 'Resume' : 'استئناف',
+                            style: GoogleFonts.getFont(
+                              fontFamily,
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Restart button
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Colors.white.withOpacity(0.2),
+                            width: 1,
+                          ),
+                        ),
+                        child: TextButton(
+                          onPressed: () async {
+                            Navigator.pop(dialogContext);
+                            // Clear saved position and start from beginning
+                            _lastMemorizationVerseIndex = null;
+                            _lastRecitedVerseIndex = null;
+                            _memorizationStartIndex = 0;
+                            await _saveMemorizationPosition();
+                            _startMemorizationModeInternal(0);
+                          },
+                          child: Text(
+                            isEnglish
+                                ? 'Restart from Beginning'
+                                : 'إعادة من البداية',
+                            style: GoogleFonts.getFont(
+                              fontFamily,
+                              color: Colors.white.withOpacity(0.8),
+                              fontWeight: FontWeight.w500,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          )
+              .animate()
+              .slideY(
+                  begin: 1.0,
+                  end: 0.0,
+                  duration: 500.ms,
+                  curve: Curves.elasticOut)
+              .fadeIn(duration: 500.ms),
+        );
+      },
+    );
+  }
+
+  Widget _buildInfoRow({required IconData icon, required String text}) {
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.15),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(icon, color: Colors.white, size: 18),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            text,
+            style: GoogleFonts.getFont(
+              fontFamily,
+              color: Colors.white,
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildResumeVerseBox({
+    required bool isEnglish,
+    required String label,
+    required int verseNumber,
+    required String verseText,
+    bool isNextVerse = false,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isNextVerse
+            ? Colors.white.withOpacity(0.18)
+            : Colors.white.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: Colors.white.withOpacity(0.2),
+          width: 1,
+        ),
+      ),
+      child: Column(
+        children: [
+          Text(
+            label,
+            style: GoogleFonts.getFont(
+              fontFamily,
+              color: Colors.white.withOpacity(0.8),
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'آية $verseNumber',
+            style: GoogleFonts.getFont(
+              fontFamily,
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          if (verseText.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              verseText,
+              style: GoogleFonts.getFont(
+                fontFamily,
+                color: Colors.white.withOpacity(0.9),
+                fontSize: 14,
+                height: 1.5,
+              ),
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   void dispose() {
+    _isDisposed = true;
     WidgetsBinding.instance.removeObserver(this);
     _saveReadingPosition();
     _audioPlayer.dispose();
@@ -1444,6 +4420,20 @@ class _SurahDetailPageState extends State<SurahDetailPage>
     }
     _searchController.dispose();
     _stopAutoScroll(); // Stop auto-scroll timer
+    MemorizationService.stopListening(); // Stop speech recognition
+    MemorizationService.unmuteSystemBeep();
+    MemorizationService.onStatusChanged = null;
+    MemorizationService.onErrorOccurred = null;
+    MemorizationService.onSoundLevelChanged = null;
+    _silenceTimer?.cancel(); // Cancel silence timer
+    _resultDisplayTimer?.cancel(); // Cancel result display timer
+    _restartDebounceTimer?.cancel(); // Cancel restart debounce timer
+    _errorBannerTimer?.cancel(); // Cancel error banner timer
+    _fadeTimer?.cancel(); // Cancel verse fade animation timer
+    _stopWaveformAnimation(); // Stop waveform animation
+    _teacherSilenceTimer?.cancel();
+    _teacherRetryTimer?.cancel();
+    _teacherAudioPlayer.dispose();
     Globals.isSearching = false;
     super.dispose();
   }
@@ -1462,6 +4452,9 @@ class _SurahDetailPageState extends State<SurahDetailPage>
   // Add WillPopCallback to handle device back button
   Future<bool> _onWillPop() async {
     await _saveReadingPosition();
+    setState(() {
+      _isFabMenuOpen = false;
+    });
     return true; // Allow the back navigation
   }
 
@@ -1485,9 +4478,7 @@ class _SurahDetailPageState extends State<SurahDetailPage>
     } else {
       _pendingRestoreOffset = 0.0;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_pageController.hasClients) {
-          _pageController.jumpToPage(_currentPage);
-        }
+        _syncPageControllerToCurrentPage();
       });
     }
 
@@ -1495,9 +4486,7 @@ class _SurahDetailPageState extends State<SurahDetailPage>
     _checkAndShowJuzDialog();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_pageController.hasClients) {
-        _pageController.jumpToPage(_currentPage);
-      }
+      _syncPageControllerToCurrentPage();
     });
   }
 
@@ -1560,8 +4549,11 @@ class _SurahDetailPageState extends State<SurahDetailPage>
     setState(() {
       _savedLastPage = savedPage;
       if (_searchQuery.isEmpty) {
-        _currentPage = savedPage;
+        _currentPage = savedPage.clamp(0, _maxPageIndexForCurrentList());
       }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncPageControllerToCurrentPage();
     });
     print(
         '📄 DEBUG: Final saved page: $savedPage, current page: $_currentPage');
@@ -1739,7 +4731,7 @@ class _SurahDetailPageState extends State<SurahDetailPage>
 
   void _setupAudioListeners() {
     _audioPlayer.onPlayerStateChanged.listen((state) {
-      if (mounted) {
+      if (mounted && !_isDisposed) {
         setState(() {
           _playerState = state;
           _isPlaying = state == PlayerState.playing;
@@ -1787,8 +4779,11 @@ class _SurahDetailPageState extends State<SurahDetailPage>
   }
 
   Future<void> _initialize() async {
+    await _loadAllChapters();
     await _loadVerses();
-    await _loadReadingPosition();
+    if (!widget.startAtLastPage) {
+      await _loadReadingPosition();
+    }
     await _checkScrollInstruction();
   }
 
@@ -1815,20 +4810,45 @@ class _SurahDetailPageState extends State<SurahDetailPage>
   Future<void> _loadVerses() async {
     try {
       final quranData = await QuranServices.loadLocalVerses(widget.surahId);
-      setState(() {
-        verses = quranData.verses;
-        filteredVerses = verses;
-        _allVersesText = _combineVersesWithIcons(verses!);
-        isLoading = false;
-        _currentPage = _currentPage.clamp(0, _maxPageIndexForCurrentList());
-      });
+      if (!mounted) return;
+
+      verses = quranData.verses;
+      filteredVerses = verses;
+      _allVersesText = _combineVersesWithIcons(verses!);
 
       await _buildMushafPages();
+      if (!mounted) return;
+
+      final maxPage = _maxPageIndexForCurrentList();
+      final initialRealPage =
+          (widget.startAtLastPage && widget.targetVerseNumber == null)
+              ? maxPage
+              : _currentPage.clamp(0, maxPage);
+
+      _pageController.dispose();
+      _pageController = PageController(
+        initialPage: _pageViewIndexForRealPage(initialRealPage),
+      );
+
+      setState(() {
+        isLoading = false;
+        _currentPage = initialRealPage;
+        if (widget.startAtLastPage && widget.targetVerseNumber == null) {
+          _savedLastPage = initialRealPage;
+        }
+      });
+
+      if (widget.startAtLastPage &&
+          widget.targetVerseNumber == null &&
+          _allowPositionSaving) {
+        await _saveLastPage();
+      }
 
       // Only restore scroll position if we don't have a target verse AND we should save position
       if (_searchQuery.isEmpty &&
           widget.targetVerseNumber == null &&
-          _shouldSavePosition) {
+          _shouldSavePosition &&
+          !widget.startAtLastPage) {
         print(
             '📖 DEBUG: Restoring position on load - _shouldSavePosition: $_shouldSavePosition');
         _pendingRestoreOffset = await _loadScrollOffsetForPage(_currentPage);
@@ -1849,9 +4869,7 @@ class _SurahDetailPageState extends State<SurahDetailPage>
       _checkAndShowJuzDialog();
 
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_pageController.hasClients) {
-          _pageController.jumpToPage(_currentPage);
-        }
+        _syncPageControllerToCurrentPage();
       });
     } catch (e) {
       setState(() {
@@ -1909,7 +4927,7 @@ class _SurahDetailPageState extends State<SurahDetailPage>
 
       // Navigate to target page
       if (_pageController.hasClients) {
-        _pageController.jumpToPage(targetPage);
+        _pageController.jumpToPage(_pageViewIndexForRealPage(targetPage));
 
         // After page change, scroll to verse within page
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2033,50 +5051,72 @@ class _SurahDetailPageState extends State<SurahDetailPage>
     return buffer.toString();
   }
 
-  Future<void> _playSurah() async {
+  Future<void> _openSurahAudioPlayer({
+    int? initialVerseNumber,
+    String? pickerTitle,
+  }) async {
     try {
+      if (_isTeacherMode) unawaited(_stopTeacherMode());
+      if (verses == null || verses!.isEmpty) return;
+
       setState(() => _isPlayButtonLoading = true);
 
-      final readerKey = await _pickReaderKey();
-      if (readerKey == null) {
+      final readerKey = await _pickVerseReaderKey(title: pickerTitle);
+      if (readerKey == null || !mounted) {
         if (mounted) setState(() => _isPlayButtonLoading = false);
         return;
       }
 
-      final localPathForReader = await _getLocalPathForReader(readerKey);
-      final hasOffline = localPathForReader != null;
+      await _audioPlayer.stop();
+      final firstGlobalVerseNumber =
+          await _getGlobalVerseNumber(widget.surahId, 1);
+      if (!mounted) return;
 
-      if (hasOffline) {
-        await _audioPlayer.play(DeviceFileSource(localPathForReader));
-        if (mounted) {
-          setState(() {
-            _isDownloaded = true;
-            _localAudioPath = localPathForReader;
-          });
-        }
-      } else {
-        await _audioPlayer.play(UrlSource(_buildSurahAudioUrl(readerKey)));
-        if (mounted) {
-          setState(() {
-            _isDownloaded = false;
-            _localAudioPath = null;
-          });
-        }
-      }
+      final reader = _audioReaders.firstWhere(
+        (r) => r['key'] == readerKey,
+        orElse: () => _audioReaders[0],
+      );
+
       setState(() {
-        _isPlaying = true;
-        _showAudioControls = true;
+        _isPlaying = false;
+        _showAudioControls = false;
         _isPlayButtonLoading = false;
       });
+
+      await Navigator.push<int>(
+        context,
+        MaterialPageRoute(
+          builder: (context) => SurahAudioPlayerPage(
+            surahId: widget.surahId,
+            surahName: widget.surahName,
+            arabicName: widget.arabicName,
+            verses: verses!,
+            readerKey: readerKey,
+            readerNameAr: reader['ar'] ?? '',
+            readerNameEn: reader['en'] ?? '',
+            edition: _editionForReader(readerKey),
+            bitrate: _bitrateForReader(readerKey),
+            firstGlobalVerseNumber: firstGlobalVerseNumber,
+            initialVerseNumber: initialVerseNumber,
+          ),
+        ),
+      );
     } catch (e) {
-      setState(() => _isPlayButtonLoading = false);
-
-      String message = isEnglish
-          ? 'No internet connection. Please download the verse to play offline.'
-          : 'لا يوجد اتصال بالإنترنت. يرجى تنزيل السورة للتشغيل دون اتصال.';
-
-      _showPrimarySnackBar(message);
+      if (mounted) {
+        setState(() => _isPlayButtonLoading = false);
+        _showPrimarySnackBar(
+          isEnglish
+              ? 'Unable to start Surah playback.'
+              : 'تعذر بدء تشغيل السورة.',
+        );
+      }
     }
+  }
+
+  Future<void> _playSurah() async {
+    await _openSurahAudioPlayer(
+      pickerTitle: isEnglish ? 'Choose reciter' : 'اختر القارئ',
+    );
   }
 
   Future<void> _pauseSurah() async {
@@ -2107,25 +5147,46 @@ class _SurahDetailPageState extends State<SurahDetailPage>
     try {
       final readerKey = await _pickReaderKey();
       if (readerKey == null) return;
+      if (!mounted) return;
+      _downloadCancelToken = CancelToken();
 
       // If this reader is already downloaded, don't re-download
       final existingPath = await _getLocalPathForReader(readerKey);
       if (existingPath != null) {
-        _showPrimarySnackBar(
-          isEnglish ? 'Already downloaded' : 'تم تنزيل الصوت بالفعل',
+        if (!mounted) return;
+        setState(() {
+          _isDownloading = true;
+          _downloadProgress = 0.5;
+        });
+        await _downloadTeacherVerseAudio(
+          readerKey,
+          onProgress: (completed, total) {
+            if (mounted) {
+              setState(() {
+                _downloadProgress =
+                    0.5 + (total == 0 ? 0 : completed / total * 0.5);
+              });
+            }
+          },
         );
-        if (mounted) {
-          setState(() {
-            _isDownloaded = true;
-            _localAudioPath = existingPath;
-          });
-        }
+        if (!mounted) return;
+        setState(() {
+          _isDownloading = false;
+          _downloadProgress = 0;
+          _isDownloaded = true;
+          _localAudioPath = existingPath;
+        });
+        _showPrimarySnackBar(
+          isEnglish
+              ? 'Audio is ready for offline teaching'
+              : 'الصوت جاهز للتعليم دون إنترنت',
+        );
         return;
       }
 
       final dir = await getApplicationDocumentsDirectory();
       final filePath = '${dir.path}/surah_${widget.surahId}_$readerKey.mp3';
-      final file = File(filePath);
+      final partFilePath = '$filePath.part';
 
       if (mounted) {
         setState(() {
@@ -2134,17 +5195,36 @@ class _SurahDetailPageState extends State<SurahDetailPage>
         });
       }
 
-      _downloadCancelToken = CancelToken();
-
       final dio = Dio();
       await dio.download(
         _buildSurahAudioUrl(readerKey),
-        filePath,
+        partFilePath,
         cancelToken: _downloadCancelToken,
         onReceiveProgress: (received, total) {
           if (total != -1 && mounted) {
             setState(() {
-              _downloadProgress = received / total;
+              _downloadProgress = (received / total) * 0.5;
+            });
+          }
+        },
+      );
+
+      final downloadedSurahFile = File(partFilePath);
+      if (!await downloadedSurahFile.exists() ||
+          await downloadedSurahFile.length() == 0) {
+        throw StateError('Downloaded empty Surah audio');
+      }
+      final surahFile = File(filePath);
+      if (await surahFile.exists()) await surahFile.delete();
+      await downloadedSurahFile.rename(filePath);
+
+      await _downloadTeacherVerseAudio(
+        readerKey,
+        onProgress: (completed, total) {
+          if (mounted) {
+            setState(() {
+              _downloadProgress =
+                  0.5 + (total == 0 ? 0 : completed / total * 0.5);
             });
           }
         },
@@ -2162,16 +5242,19 @@ class _SurahDetailPageState extends State<SurahDetailPage>
         });
 
         _showPrimarySnackBar(isEnglish
-            ? 'Audio downloaded successfully'
-            : 'تم تنزيل الصوت بنجاح');
+            ? 'Audio and teaching clips downloaded successfully'
+            : 'تم تنزيل الصوت ومقاطع التعليم بنجاح');
       }
     } catch (e) {
       if (mounted) {
         setState(() {
           _isDownloading = false;
+          _downloadProgress = 0;
         });
 
-        _showPrimarySnackBar(isEnglish ? 'Download failed' : 'فشل التنزيل');
+        if (!(_downloadCancelToken?.isCancelled ?? false)) {
+          _showPrimarySnackBar(isEnglish ? 'Download failed' : 'فشل التنزيل');
+        }
       }
     }
   }
@@ -2241,8 +5324,8 @@ class _SurahDetailPageState extends State<SurahDetailPage>
       toolbarHeight: 80,
       backgroundColor: _primaryColor,
       elevation: 0,
+      leadingWidth: 115,
       systemOverlayStyle: SystemUiOverlayStyle.light,
-      leadingWidth: 120,
       leading: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -2251,6 +5334,9 @@ class _SurahDetailPageState extends State<SurahDetailPage>
             onPressed: () async {
               _audioPlayer.stop();
               await _saveReadingPosition();
+              setState(() {
+                _isFabMenuOpen = false;
+              });
               if (mounted) Navigator.pop(context);
             },
           ),
@@ -2267,6 +5353,9 @@ class _SurahDetailPageState extends State<SurahDetailPage>
             icon: const Icon(Icons.info_outline, color: Colors.white),
             tooltip: isEnglish ? 'Tajweed Marks' : 'علامات التجويد',
             onPressed: () {
+              setState(() {
+                _isFabMenuOpen = false;
+              });
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const TajweedMarksPage()),
@@ -2276,45 +5365,48 @@ class _SurahDetailPageState extends State<SurahDetailPage>
         ],
       ),
       centerTitle: true,
-      title: _isSearching
-          ? Directionality(
-              textDirection: Globals.languageState!
-                  ? TextDirection.ltr
-                  : TextDirection.rtl,
-              child: TextField(
-                controller: _searchController,
-                autofocus: true,
-                style: const TextStyle(color: Colors.white),
-                decoration: InputDecoration(
-                  hintText:
-                      isEnglish ? 'Search verses...' : 'ابحث في الآيات...',
-                  hintStyle: const TextStyle(color: Colors.white70),
-                  border: InputBorder.none,
-                ),
-                cursorColor: Colors.white,
-              ),
-            )
-          : Column(
-              children: [
-                Text(
-                  isEnglish ? widget.surahName : widget.arabicName,
-                  style: GoogleFonts.getFont(
-                    fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 22,
-                    color: Colors.white,
+      title: (_isMemorizationMode ||
+              (_isTeacherMode && (_teacherListening || _teacherAwaitingAudio)))
+          ? _buildAudioWaveformIndicator()
+          : _isSearching
+              ? Directionality(
+                  textDirection: Globals.languageState!
+                      ? TextDirection.ltr
+                      : TextDirection.rtl,
+                  child: TextField(
+                    controller: _searchController,
+                    autofocus: true,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      hintText:
+                          isEnglish ? 'Search verses...' : 'ابحث في الآيات...',
+                      hintStyle: const TextStyle(color: Colors.white70),
+                      border: InputBorder.none,
+                    ),
+                    cursorColor: Colors.white,
                   ),
+                )
+              : Column(
+                  children: [
+                    Text(
+                      isEnglish ? widget.surahName : widget.arabicName,
+                      style: GoogleFonts.getFont(
+                        fontFamily,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 22,
+                        color: Colors.white,
+                      ),
+                    ),
+                    Text(
+                      '${isEnglish ? 'Surah' : 'سورة'} ${isEnglish ? widget.surahId : _toArabicNumber(widget.surahId, false)}',
+                      style: GoogleFonts.getFont(
+                        fontFamily,
+                        fontSize: 14,
+                        color: Colors.white.withOpacity(0.8),
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  '${isEnglish ? 'Surah' : 'سورة'} ${isEnglish ? widget.surahId : _toArabicNumber(widget.surahId, false)}',
-                  style: GoogleFonts.getFont(
-                    fontFamily,
-                    fontSize: 14,
-                    color: Colors.white.withOpacity(0.8),
-                  ),
-                ),
-              ],
-            ),
       actions: [
         if (!_isKhatmaSession)
           FutureBuilder<bool>(
@@ -2360,6 +5452,76 @@ class _SurahDetailPageState extends State<SurahDetailPage>
           },
         ),
       ],
+    );
+  }
+
+  Widget _buildAudioWaveformIndicator() {
+    return SizedBox(
+      width: 150,
+      height: 20,
+      child: CustomPaint(
+        painter: AudioWaveformPainter(
+          soundHistory: _soundHistory,
+          isActive: _isMemorizationMode || _isTeacherMode,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMemorizationStatusBanner() {
+    final isEnglish = Globals.languageState!;
+    final totalVerses = verses?.length ?? 0;
+    final nextVerseNumber = totalVerses > 0
+        ? (_currentMemorizationVerseIndex + 1).clamp(1, totalVerses)
+        : 1;
+
+    String text;
+    Color color;
+    IconData icon;
+
+    if (_lastIncorrectVerseNumber != null) {
+      text = isEnglish
+          ? 'Verse $_lastIncorrectVerseNumber incorrect — respeak it'
+          : 'الآية ${_toArabicNumber(_lastIncorrectVerseNumber!, false)} غير صحيحة — أعدها';
+      color = Colors.red;
+      icon = Icons.replay;
+    } else {
+      text = isEnglish
+          ? 'Recite verse $nextVerseNumber'
+          : 'ردّد الآية ${_toArabicNumber(nextVerseNumber, false)}';
+      color = _primaryColor;
+      icon = Icons.mic;
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withOpacity(0.35), width: 1),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              text,
+              style: GoogleFonts.getFont(
+                fontFamily,
+                color: color,
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+              ),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -2478,65 +5640,281 @@ class _SurahDetailPageState extends State<SurahDetailPage>
     return best;
   }
 
-  List<InlineSpan> _buildVerseSpans(List<Verse> versesToDisplay) {
+  // Alpha for verses that are still hidden (fades out when memorization starts)
+  double _unrevealedTextAlpha(int verseIndex) {
+    final start = _memorizationHideStartTime;
+    if (start == null) return 0.0;
+    final t = (DateTime.now().difference(start).inMilliseconds /
+            _memorizationFadeDuration.inMilliseconds)
+        .clamp(0.0, 1.0);
+    return 1.0 - t; // 1 -> 0 (visible fades to hidden)
+  }
+
+  // Alpha for verses that were just recited (fades in progressively)
+  double _revealedTextAlpha(int verseIndex) {
+    final start = _verseRevealStartTimes[verseIndex];
+    if (start == null) return 1.0;
+    return (DateTime.now().difference(start).inMilliseconds /
+            _memorizationFadeDuration.inMilliseconds)
+        .clamp(0.0, 1.0); // 0 -> 1 (hidden fades to visible)
+  }
+
+  void _ensureFadeTimer() {
+    if (_fadeTimer != null) return;
+    _fadeTimer = Timer.periodic(const Duration(milliseconds: 50), (_) {
+      if (!mounted) {
+        _fadeTimer?.cancel();
+        _fadeTimer = null;
+        return;
+      }
+      final now = DateTime.now();
+      var animating = false;
+      if (_memorizationHideStartTime != null &&
+          now.difference(_memorizationHideStartTime!) <
+              _memorizationFadeDuration) {
+        animating = true;
+      }
+      _verseRevealStartTimes.removeWhere(
+          (_, start) => now.difference(start) >= _memorizationFadeDuration);
+      if (_verseRevealStartTimes.isNotEmpty) animating = true;
+      if (_teacherVerseAnimStart != null &&
+          now.difference(_teacherVerseAnimStart!) < _memorizationFadeDuration) {
+        animating = true;
+      }
+      if (animating) {
+        setState(() {});
+      } else {
+        _fadeTimer?.cancel();
+        _fadeTimer = null;
+      }
+    });
+  }
+
+  List<InlineSpan> _buildVerseSpans(List<Verse> versesToDisplay,
+      {bool forMeasurement = false}) {
     final spans = <InlineSpan>[];
+    var hasRevealedVerse = false;
     for (int i = 0; i < versesToDisplay.length; i++) {
       final verse = versesToDisplay[i];
       final verseNumber = verses!.indexOf(verse) + 1;
+      final verseIndex = verseNumber - 1;
       final verseIcon = _toArabicNumber(verseNumber, true);
-
       final verseText = verse.textUthmani;
 
-      final isSelected = _selectedVerse == verseNumber;
-      final isHighlighted =
-          _searchQuery.isNotEmpty && verse.textUthmani.contains(_searchQuery);
-
-      // Add verse text
-      spans.add(
-        TextSpan(
-          text: '$verseText ',
-          style: TextStyle(
-            fontFamily: arabicFontFamily,
-            color: isSelected ? _primaryColor : _textColor,
-            fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-          ),
-          recognizer: TapGestureRecognizer()
-            ..onTap = () {
-              setState(() {
-                _selectedVerse = verseNumber;
-              });
-              _showVerseOptions('$verseText $verseIcon', verseNumber);
-            },
-        ),
-      );
-
-      // Add verse number with enhanced styling
-      spans.add(
-        TextSpan(
-          text: '$verseIcon ',
-          style: TextStyle(
-            fontFamily: arabicFontFamily,
-            color: _primaryColor, // Use primary color for verse numbers
-            fontWeight: FontWeight.bold,
-            fontSize: _fontSize + 2, // Slightly larger than verse text
-            shadows: [
-              Shadow(
-                color: _primaryColor.withOpacity(0.2),
-                blurRadius: 2,
-                offset: const Offset(1, 1),
+      if (_isMemorizationMode && !forMeasurement) {
+        // Show verses before memorization start index normally
+        if (verseIndex < _memorizationStartIndex) {
+          hasRevealedVerse = true;
+          final isSelected = _selectedVerse == verseNumber;
+          spans.add(
+            TextSpan(
+              text: '$verseText ',
+              style: TextStyle(
+                fontFamily: arabicFontFamily,
+                color: isSelected ? _primaryColor : _textColor,
+                fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
               ),
-            ],
+              recognizer: TapGestureRecognizer()
+                ..onTap = () {
+                  setState(() {
+                    _selectedVerse = verseNumber;
+                  });
+                  _showVerseOptions('$verseText $verseIcon', verseNumber);
+                },
+            ),
+          );
+          spans.add(
+            TextSpan(
+              text: '$verseIcon ',
+              style: TextStyle(
+                fontFamily: arabicFontFamily,
+                color: _primaryColor,
+                fontWeight: FontWeight.bold,
+                fontSize: _fontSize + 2,
+                shadows: [
+                  Shadow(
+                    color: _primaryColor.withOpacity(0.2),
+                    blurRadius: 2,
+                    offset: const Offset(1, 1),
+                  ),
+                ],
+              ),
+              recognizer: TapGestureRecognizer()
+                ..onTap = () {
+                  setState(() {
+                    _selectedVerse = verseNumber;
+                  });
+                  _showVerseOptions('$verseText $verseIcon', verseNumber);
+                },
+            ),
+          );
+        } else if (_memorizedVerseIndices.contains(verseIndex)) {
+          // الآية سُمّعت صح: تظهر بشكلها ومكانها العادي اللي قبل ما تختفي كانت ظاهرة بيه
+          hasRevealedVerse = true;
+          spans.add(
+            TextSpan(
+              text: '$verseText ',
+              style: TextStyle(
+                fontFamily: arabicFontFamily,
+                color: _textColor.withOpacity(_revealedTextAlpha(verseIndex)),
+                fontWeight: FontWeight.normal,
+              ),
+            ),
+          );
+          spans.add(
+            TextSpan(
+              text: '$verseIcon ',
+              style: TextStyle(
+                fontFamily: arabicFontFamily,
+                color: _primaryColor,
+                fontWeight: FontWeight.bold,
+                fontSize: _fontSize + 2,
+                shadows: [
+                  Shadow(
+                    color: _primaryColor.withOpacity(0.2),
+                    blurRadius: 2,
+                    offset: const Offset(1, 1),
+                  ),
+                ],
+              ),
+            ),
+          );
+        } else if (verseIndex == _currentMemorizationVerseIndex) {
+          // الآية الحالية المطلوب تسميعها
+          hasRevealedVerse = true;
+          // نفس مقاس أي آية بالظبط: نص + رقم — مفيش أي عنصر زيادة
+          // عشان الأرقام متتحركش. الحالة بتتعرض في الشريط الثابت فوق المصحف
+          // ولون الرقم بيوضح الحالة (مش بيأثر على الحجم)
+          spans.add(
+            TextSpan(
+              text: '$verseText ',
+              style: TextStyle(
+                fontFamily: arabicFontFamily,
+                color: _textColor.withOpacity(_unrevealedTextAlpha(verseIndex)),
+              ),
+            ),
+          );
+          spans.add(
+            TextSpan(
+              text: '$verseIcon ',
+              style: TextStyle(
+                fontFamily: arabicFontFamily,
+                color: _primaryColor,
+                fontWeight: FontWeight.bold,
+                fontSize: _fontSize + 2,
+                shadows: [
+                  Shadow(
+                    color: _primaryColor.withOpacity(0.2),
+                    blurRadius: 2,
+                    offset: const Offset(1, 1),
+                  ),
+                ],
+              ),
+            ),
+          );
+        } else {
+          // الآيات اللي لسه متسمعتش: النص بيختفي تدريجياً (fade out)
+          // بس بيفضل موجود في الـ layout عشان يحافظ على مكان الآية
+          spans.add(
+            TextSpan(
+              text: '$verseText ',
+              style: TextStyle(
+                fontFamily: arabicFontFamily,
+                color: _textColor.withOpacity(_unrevealedTextAlpha(verseIndex)),
+              ),
+            ),
+          );
+          spans.add(
+            TextSpan(
+              text: '$verseIcon ',
+              style: TextStyle(
+                fontFamily: arabicFontFamily,
+                color: _primaryColor,
+                fontWeight: FontWeight.bold,
+                fontSize: _fontSize + 2,
+                shadows: [
+                  Shadow(
+                    color: _primaryColor.withOpacity(0.2),
+                    blurRadius: 2,
+                    offset: const Offset(1, 1),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+      } else {
+        // الوضع الطبيعي (بدون تسميع)
+        final isSelected = _selectedVerse == verseNumber;
+
+        // Add verse text
+        spans.add(
+          TextSpan(
+            text: '$verseText ',
+            style: TextStyle(
+              fontFamily: arabicFontFamily,
+              color: (isSelected ? _primaryColor : _textColor)
+                  .withOpacity(_teacherVerseAlpha(verseIndex)),
+              fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+            ),
+            recognizer: TapGestureRecognizer()
+              ..onTap = () {
+                setState(() {
+                  _selectedVerse = verseNumber;
+                });
+                _showVerseOptions('$verseText $verseIcon', verseNumber);
+              },
           ),
-          recognizer: TapGestureRecognizer()
-            ..onTap = () {
-              setState(() {
-                _selectedVerse = verseNumber;
-              });
-              _showVerseOptions('$verseText $verseIcon', verseNumber);
-            },
+        );
+
+        // Add verse number with enhanced styling
+        spans.add(
+          TextSpan(
+            text: '$verseIcon ',
+            style: TextStyle(
+              fontFamily: arabicFontFamily,
+              color: _primaryColor, // Use primary color for verse numbers
+              fontWeight: FontWeight.bold,
+              fontSize: _fontSize + 2, // Slightly larger than verse text
+              shadows: [
+                Shadow(
+                  color: _primaryColor.withOpacity(0.2),
+                  blurRadius: 2,
+                  offset: const Offset(1, 1),
+                ),
+              ],
+            ),
+            recognizer: TapGestureRecognizer()
+              ..onTap = () {
+                setState(() {
+                  _selectedVerse = verseNumber;
+                });
+                _showVerseOptions('$verseText $verseIcon', verseNumber);
+              },
+          ),
+        );
+      }
+    }
+
+    if (_isMemorizationMode &&
+        !forMeasurement &&
+        !hasRevealedVerse &&
+        versesToDisplay.isNotEmpty) {
+      spans.insert(
+        0,
+        TextSpan(
+          text: isEnglish
+              ? '﴿ Recite previous page verses first ﴾\n\n'
+              : '﴿ سمّع آيات الصفحة السابقة أولاً ﴾\n\n',
+          style: GoogleFonts.getFont(
+            fontFamily,
+            color: _textColor.withOpacity(0.6),
+            fontSize: 16,
+          ),
         ),
       );
     }
+
     return spans;
   }
 
@@ -2719,6 +6097,34 @@ class _SurahDetailPageState extends State<SurahDetailPage>
                         delay: 550,
                       ),
 
+                      const SizedBox(height: 12),
+
+                      // Memorization option
+                      _buildOptionTile(
+                        icon: Icons.record_voice_over,
+                        title: isEnglish ? 'Start Memorization' : 'بدء التسميع',
+                        onTap: () {
+                          Navigator.pop(context);
+                          _startMemorizationFromVerse(
+                              verseNumber - 1); // Convert to 0-based index
+                        },
+                        delay: 600,
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      // Quran Teacher option
+                      _buildOptionTile(
+                        icon: Icons.school,
+                        title: isEnglish ? 'Start Teaching' : 'بدء التعليم',
+                        onTap: () {
+                          Navigator.pop(context);
+                          _startTeacherFromVerse(
+                              verseNumber - 1); // Convert to 0-based index
+                        },
+                        delay: 650,
+                      ),
+
                       const SizedBox(height: 20),
 
                       // Cancel button
@@ -2847,37 +6253,26 @@ class _SurahDetailPageState extends State<SurahDetailPage>
   }
 
   Future<void> _playVerse(int surahId, int verseNumber) async {
-    try {
-      // Pick reader for verse playback
-      final readerKey = await _pickVerseReaderKey();
-      if (readerKey == null) return; // User cancelled
-
-      // Get global verse number
-      final globalVerseNumber =
-          await _getGlobalVerseNumber(surahId, verseNumber);
-
-      final edition = _editionForReader(readerKey);
-      final bitrate = _bitrateForReader(readerKey);
-      final verseUrl =
-          'https://cdn.islamic.network/quran/audio/$bitrate/$edition/$globalVerseNumber.mp3';
-
-      // Stop any current playback
-      await _audioPlayer.stop();
-
-      // Play the verse audio immediately (audio controls will show automatically)
-      await _audioPlayer.play(UrlSource(verseUrl));
-    } catch (e) {
-      print('Error playing verse: $e');
-    }
+    await _openSurahAudioPlayer(
+      initialVerseNumber: verseNumber,
+      pickerTitle: isEnglish ? 'Choose reciter for verse' : 'اختر القارئ للآية',
+    );
   }
 
-  Future<String?> _pickVerseReaderKey() async {
+  Future<String?> _pickVerseReaderKey({String? title}) async {
     // Filter out specific readers for verse playback
     final verseReaders = _audioReaders.where((reader) {
       final key = reader['key'];
       // Exclude these readers from verse playback
       return key != 'maher' && key != 'sds' && key != 'yasser';
     }).toList();
+    final downloadedReaderKeys = <String>{};
+    for (final reader in verseReaders) {
+      final key = reader['key']!;
+      if (await _getLocalPathForReader(key) != null) {
+        downloadedReaderKeys.add(key);
+      }
+    }
 
     final selectedKey = await showDialog<String>(
       context: context,
@@ -2965,9 +6360,10 @@ class _SurahDetailPageState extends State<SurahDetailPage>
                             const SizedBox(width: 12),
                             Expanded(
                               child: Text(
-                                isEnglish
-                                    ? 'Choose reciter for verse'
-                                    : 'اختر القارئ للآية',
+                                title ??
+                                    (isEnglish
+                                        ? 'Choose reciter for verse'
+                                        : 'اختر القارئ للآية'),
                                 style: GoogleFonts.getFont(
                                   fontFamily,
                                   color: Colors.white,
@@ -3034,6 +6430,13 @@ class _SurahDetailPageState extends State<SurahDetailPage>
                                           fontWeight: FontWeight.w600,
                                         ),
                                       ),
+                                      trailing: downloadedReaderKeys
+                                              .contains(reader['key'])
+                                          ? const Icon(
+                                              Icons.check_circle,
+                                              color: Colors.white,
+                                            )
+                                          : null,
                                       onTap: () {
                                         Navigator.of(context)
                                             .pop(reader['key']);
@@ -3135,6 +6538,10 @@ class _SurahDetailPageState extends State<SurahDetailPage>
 
     final maxPage = _maxPageIndexForCurrentList();
     final pageCount = maxPage + 1;
+    final hasPreviousSurahPage = _canSwipeToPreviousSurah;
+    final hasNextSurahPage = _canSwipeToNextSurah;
+    final prevOffset = hasPreviousSurahPage ? 1 : 0;
+    final totalPageCount = prevOffset + pageCount + (hasNextSurahPage ? 1 : 0);
 
     return Container(
       decoration: BoxDecoration(
@@ -3262,13 +6669,81 @@ class _SurahDetailPageState extends State<SurahDetailPage>
                             end: 1,
                             curve: Curves.elasticOut,
                           ),
+                      if (_isMemorizationMode) _buildMemorizationStatusBanner(),
+                      if (_isTeacherMode) _buildTeacherStatusBanner(),
                       const SizedBox(height: 16),
                       Expanded(
                         child: PageView.builder(
                           reverse: true,
                           controller: _pageController,
-                          itemCount: pageCount,
+                          itemCount: totalPageCount,
                           onPageChanged: (index) {
+                            if (hasPreviousSurahPage && index == 0) {
+                              if (_isNavigatingToAdjacentSurah) return;
+                              setState(() {
+                                _isNavigatingToAdjacentSurah = true;
+                              });
+
+                              if (_allowPositionSaving &&
+                                  _searchQuery.isEmpty) {
+                                _saveScrollOffsetForPage(_currentPage);
+                                _saveLastPage();
+                              }
+
+                              Future.delayed(const Duration(milliseconds: 220),
+                                  () {
+                                if (!mounted || _isDisposed) return;
+                                final settledPage = _pageController.hasClients
+                                    ? (_pageController.page?.round() ?? index)
+                                    : index;
+                                if (settledPage == 0 &&
+                                    _previousSurah != null) {
+                                  _navigateToSurah(
+                                    _previousSurah!,
+                                    startAtLastPage: true,
+                                  );
+                                } else {
+                                  setState(() {
+                                    _isNavigatingToAdjacentSurah = false;
+                                  });
+                                }
+                              });
+                              return;
+                            }
+
+                            if (hasNextSurahPage &&
+                                index >= prevOffset + pageCount) {
+                              if (_isNavigatingToAdjacentSurah) return;
+                              setState(() {
+                                _isNavigatingToAdjacentSurah = true;
+                              });
+
+                              if (_allowPositionSaving &&
+                                  _searchQuery.isEmpty) {
+                                _saveScrollOffsetForPage(_currentPage);
+                                _saveLastPage();
+                              }
+
+                              Future.delayed(const Duration(milliseconds: 220),
+                                  () {
+                                if (!mounted || _isDisposed) return;
+                                final settledPage = _pageController.hasClients
+                                    ? (_pageController.page?.round() ?? index)
+                                    : index;
+                                if (settledPage >= prevOffset + pageCount &&
+                                    _nextSurah != null) {
+                                  _navigateToSurah(_nextSurah!);
+                                } else {
+                                  setState(() {
+                                    _isNavigatingToAdjacentSurah = false;
+                                  });
+                                }
+                              });
+                              return;
+                            }
+
+                            final realIndex = index - prevOffset;
+
                             // Hide scroll instruction when user scrolls
                             if (_showScrollInstruction) {
                               setState(() {
@@ -3282,12 +6757,12 @@ class _SurahDetailPageState extends State<SurahDetailPage>
                             }
 
                             setState(() {
-                              _currentPage = index;
+                              _currentPage = realIndex;
                             });
 
                             // Always update saved last page when not searching, regardless of position saving
                             if (_searchQuery.isEmpty) {
-                              _savedLastPage = index;
+                              _savedLastPage = realIndex;
                             }
 
                             // Save the new page number (only if allowed)
@@ -3308,8 +6783,25 @@ class _SurahDetailPageState extends State<SurahDetailPage>
                             _checkAndShowJuzDialog();
                           },
                           itemBuilder: (context, index) {
-                            final items = _pageItemsForIndex(index);
-                            final controller = _scrollControllerForPage(index);
+                            if (hasPreviousSurahPage && index == 0) {
+                              return _buildSurahTransitionBookPage(
+                                _previousSurah!,
+                                isNext: false,
+                              );
+                            }
+
+                            if (hasNextSurahPage &&
+                                index >= prevOffset + pageCount) {
+                              return _buildSurahTransitionBookPage(
+                                _nextSurah!,
+                                isNext: true,
+                              );
+                            }
+
+                            final realIndex = index - prevOffset;
+                            final items = _pageItemsForIndex(realIndex);
+                            final controller =
+                                _scrollControllerForPage(realIndex);
                             return LayoutBuilder(
                               builder: (context, constraints) {
                                 const bottomPadding = 80.0;
@@ -3324,8 +6816,14 @@ class _SurahDetailPageState extends State<SurahDetailPage>
                                     .clamp(0.0, double.infinity);
 
                                 final spans = _buildVerseSpans(items);
+                                // في وضع التسميع: قياس الحجم على النص الكامل
+                                // عشان أرقام الآيات تحتفظ بنفس حجمها ومكانها
+                                final sizingSpans = _isMemorizationMode
+                                    ? _buildVerseSpans(items,
+                                        forMeasurement: true)
+                                    : spans;
                                 final fittedFontSize = _autoFitFontSizeForPage(
-                                  spans: spans,
+                                  spans: sizingSpans,
                                   maxWidth: availableWidth,
                                   targetHeight: availableHeight,
                                   baseFontSize: _fontSize,
@@ -3367,27 +6865,8 @@ class _SurahDetailPageState extends State<SurahDetailPage>
                                                   _buildVerseRichTextWithFontSize(
                                                           spans, fittedFontSize)
                                                       .animate()
-                                                      .fadeIn(delay: 150.ms)
-                                                      .shimmer(
-                                                        delay: 400.ms,
-                                                        duration: 900.ms,
-                                                        color: _primaryColor
-                                                            .withOpacity(0.1),
-                                                      ),
-                                            )
-                                                .animate(
-                                                    onPlay: (controller) =>
-                                                        controller.repeat())
-                                                .shimmer(
-                                                  duration: 3000.ms,
-                                                  angle: -0.1,
-                                                  size: 0.8,
-                                                  delay: 1000.ms,
-                                                  color: _primaryColor
-                                                      .withOpacity(0.05),
-                                                ),
-                                            const Spacer(),
-                                            const SizedBox(height: 80),
+                                                      .fadeIn(delay: 150.ms),
+                                            ),
                                           ],
                                         ),
                                       ),
@@ -4034,6 +7513,8 @@ class _SurahDetailPageState extends State<SurahDetailPage>
                           onPressed: () {
                             if (_isPlaying) {
                               _pauseSurah();
+                            } else if (_playerState == PlayerState.paused) {
+                              _audioPlayer.resume();
                             } else {
                               _playSurah();
                             }
@@ -4176,183 +7657,182 @@ class _SurahDetailPageState extends State<SurahDetailPage>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  AnimatedOpacity(
-                    opacity: _isFabMenuOpen ? 1.0 : 0.0,
-                    duration: const Duration(milliseconds: 150),
-                    child: IgnorePointer(
-                      ignoring: !_isFabMenuOpen,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          FloatingActionButton(
-                            heroTag: 'first_page',
-                            mini: true,
-                            backgroundColor: _primaryColor,
-                            tooltip: isEnglish ? 'First page' : 'الصفحة الأولى',
-                            onPressed: () {
-                              setState(() {
-                                _isFabMenuOpen = false;
-                              });
-                              _goToFirstPage();
-                            },
-                            child: const Icon(
-                              Icons.arrow_forward,
-                              color: Colors.white,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          FloatingActionButton(
-                            heroTag: 'zoom_out',
-                            mini: true,
-                            backgroundColor: _primaryColor,
-                            onPressed: () {
-                              setState(() {
-                                if (_fontSize > 16) {
-                                  _fontSize -= 2;
-                                }
-                              });
-                            },
-                            child: const Icon(
-                              Icons.zoom_out,
-                              color: Colors.white,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          FloatingActionButton(
-                            heroTag: 'zoom_in',
-                            mini: true,
-                            backgroundColor: _primaryColor,
-                            onPressed: () {
-                              setState(() {
-                                if (_fontSize < 36) {
-                                  _fontSize += 2;
-                                }
-                              });
-                            },
-                            child: const Icon(
-                              Icons.zoom_in,
-                              color: Colors.white,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          FloatingActionButton(
-                            heroTag: 'download',
-                            mini: true,
-                            backgroundColor: _primaryColor,
-                            onPressed: _isDownloading
-                                ? _cancelDownload
-                                : () {
-                                    setState(() {
-                                      _isFabMenuOpen = false;
-                                    });
-                                    _downloadAudio();
-                                  },
-                            child: _isDownloading
-                                ? GestureDetector(
-                                    onTap: _cancelDownload,
-                                    child: Stack(
-                                      alignment: Alignment.center,
-                                      children: [
-                                        SizedBox(
-                                          width: 20,
-                                          height: 20,
-                                          child: CircularProgressIndicator(
-                                            value: _downloadProgress,
-                                            strokeWidth: 2,
-                                            valueColor:
-                                                const AlwaysStoppedAnimation<
-                                                    Color>(Colors.white),
-                                          ),
-                                        ),
-                                        Text(
-                                          '${(_downloadProgress * 100).toStringAsFixed(0)}%',
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 8,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  )
-                                : Icon(
-                                    Icons.download,
-                                    color: Colors.white,
-                                  ),
-                          ),
-                          const SizedBox(height: 10),
-                          FloatingActionButton(
-                            heroTag: 'play',
-                            mini: true,
-                            backgroundColor: _primaryColor,
-                            onPressed: _isPlayButtonLoading
-                                ? null
-                                : () {
-                                    setState(() {
-                                      _isFabMenuOpen = false;
-                                    });
-                                    if (_isPlaying) {
-                                      _stopSurah();
-                                    } else {
-                                      _playSurah();
-                                    }
-                                  },
-                            child: _isPlayButtonLoading
-                                ? const SizedBox(
-                                    width: 24,
-                                    height: 24,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      valueColor: AlwaysStoppedAnimation<Color>(
-                                          Colors.white),
-                                    ),
-                                  )
-                                : Icon(
-                                    _isPlaying ? Icons.stop : Icons.play_arrow,
-                                    color: Colors.white,
-                                  ),
-                          ),
-                          const SizedBox(height: 10),
-                          FloatingActionButton(
-                            heroTag: 'autoscroll',
-                            mini: true,
-                            backgroundColor: _isAutoScrolling
-                                ? Colors.orange
-                                : _primaryColor,
-                            tooltip: _isAutoScrolling
-                                ? (isEnglish
-                                    ? 'Stop auto-scroll'
-                                    : 'إيقاف التمرير التلقائي')
-                                : (isEnglish
-                                    ? 'Start auto-scroll (long press for speed)'
-                                    : 'بدء التمرير التلقائي (اضغط مطولاً للسرعة)'),
-                            onPressed: () {
-                              setState(() {
-                                _isFabMenuOpen = false;
-                              });
-                              _toggleAutoScroll();
-                            },
-                            child: GestureDetector(
-                              onLongPress: () {
-                                setState(() {
-                                  _isFabMenuOpen = false;
-                                });
-                                _showSpeedControlDialog();
-                              },
-                              behavior: HitTestBehavior.opaque,
-                              child: Icon(
-                                _isAutoScrolling
-                                    ? Icons.pause
-                                    : Icons.swipe_down,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                        ],
+                  // Menu items (only when open - completely removed from tree when closed)
+                  if (_isFabMenuOpen) ...[
+                    FloatingActionButton(
+                      heroTag: 'first_page',
+                      mini: true,
+                      backgroundColor: _primaryColor,
+                      tooltip: isEnglish ? 'First page' : 'الصفحة الأولى',
+                      onPressed: () {
+                        setState(() {
+                          _isFabMenuOpen = false;
+                        });
+                        _goToFirstPage();
+                      },
+                      child: const Icon(
+                        Icons.arrow_forward,
+                        color: Colors.white,
                       ),
                     ),
-                  ),
+                    const SizedBox(height: 10),
+                    FloatingActionButton(
+                      heroTag: 'zoom_out',
+                      mini: true,
+                      backgroundColor: _primaryColor,
+                      onPressed: () {
+                        setState(() {
+                          if (_fontSize > 16) {
+                            _fontSize -= 2;
+                          }
+                        });
+                      },
+                      child: const Icon(
+                        Icons.zoom_out,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    FloatingActionButton(
+                      heroTag: 'zoom_in',
+                      mini: true,
+                      backgroundColor: _primaryColor,
+                      onPressed: () {
+                        setState(() {
+                          if (_fontSize < 36) {
+                            _fontSize += 2;
+                          }
+                        });
+                      },
+                      child: const Icon(
+                        Icons.zoom_in,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    FloatingActionButton(
+                      heroTag: 'play',
+                      mini: true,
+                      backgroundColor: _primaryColor,
+                      onPressed: _isPlayButtonLoading
+                          ? null
+                          : () {
+                              setState(() {
+                                _isFabMenuOpen = false;
+                              });
+                              if (_isPlaying) {
+                                _stopSurah();
+                              } else {
+                                _playSurah();
+                              }
+                            },
+                      child: _isPlayButtonLoading
+                          ? const SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                valueColor:
+                                    AlwaysStoppedAnimation<Color>(Colors.white),
+                              ),
+                            )
+                          : Icon(
+                              _isPlaying ? Icons.stop : Icons.play_arrow,
+                              color: Colors.white,
+                            ),
+                    ),
+                    const SizedBox(height: 10),
+                    FloatingActionButton(
+                      heroTag: 'autoscroll',
+                      mini: true,
+                      backgroundColor:
+                          _isAutoScrolling ? Colors.orange : _primaryColor,
+                      tooltip: _isAutoScrolling
+                          ? (isEnglish
+                              ? 'Stop auto-scroll'
+                              : 'إيقاف التمرير التلقائي')
+                          : (isEnglish
+                              ? 'Start auto-scroll (long press for speed)'
+                              : 'بدء التمرير التلقائي (اضغط مطولاً للسرعة)'),
+                      onPressed: () {
+                        setState(() {
+                          _isFabMenuOpen = false;
+                        });
+                        _toggleAutoScroll();
+                      },
+                      child: GestureDetector(
+                        onLongPress: () {
+                          setState(() {
+                            _isFabMenuOpen = false;
+                          });
+                          _showSpeedControlDialog();
+                        },
+                        behavior: HitTestBehavior.opaque,
+                        child: Icon(
+                          _isAutoScrolling ? Icons.pause : Icons.swipe_down,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    FloatingActionButton(
+                      heroTag: 'memorization',
+                      mini: true,
+                      backgroundColor:
+                          _isMemorizationMode ? Colors.red : _primaryColor,
+                      tooltip: _isMemorizationMode
+                          ? (isEnglish ? 'Stop Memorization' : 'إيقاف التسميع')
+                          : (isEnglish ? 'Memorization' : 'التسميع'),
+                      onPressed: () {
+                        setState(() {
+                          _isFabMenuOpen = false;
+                        });
+                        if (_isMemorizationMode) {
+                          _stopMemorizationMode();
+                        } else {
+                          _startMemorizationMode();
+                        }
+                      },
+                      child: GestureDetector(
+                        onLongPress: () {
+                          if (!_isMemorizationMode) {
+                            _showMemorizationResumeDialog();
+                          }
+                        },
+                        behavior: HitTestBehavior.opaque,
+                        child: Icon(
+                          _isMemorizationMode
+                              ? Icons.stop
+                              : Icons.record_voice_over,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    FloatingActionButton(
+                      heroTag: 'teacher',
+                      mini: true,
+                      backgroundColor:
+                          _isTeacherMode ? Colors.teal : _primaryColor,
+                      tooltip: _isTeacherMode
+                          ? (isEnglish
+                              ? 'Stop Quran Teacher'
+                              : 'إيقاف مصحف المعلم')
+                          : (isEnglish ? 'Quran Teacher' : 'مصحف المعلم'),
+                      onPressed: () {
+                        setState(() {
+                          _isFabMenuOpen = false;
+                        });
+                        _toggleTeacherMode();
+                      },
+                      child: Icon(
+                        _isTeacherMode ? Icons.stop : Icons.school,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  // Main FAB menu button (always visible)
                   FloatingActionButton(
                     heroTag: 'fab_menu',
                     backgroundColor: _primaryColor,
@@ -4373,5 +7853,78 @@ class _SurahDetailPageState extends State<SurahDetailPage>
         ),
       ),
     );
+  }
+}
+
+/// Custom painter for audio waveform visualization
+class AudioWaveformPainter extends CustomPainter {
+  final List<double> soundHistory;
+  final bool isActive;
+
+  AudioWaveformPainter({
+    required this.soundHistory,
+    required this.isActive,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final centerY = size.height / 2;
+
+    if (soundHistory.isEmpty || !isActive) {
+      // Draw idle state - animated flat line with subtle wave
+      final paint = Paint()
+        ..color = Colors.white.withOpacity(1.0)
+        ..strokeWidth = 5.0
+        ..strokeCap = StrokeCap.round;
+
+      // Draw a subtle animated wave for idle state
+      final path = Path();
+      path.moveTo(0, centerY);
+
+      for (double x = 0; x <= size.width; x += 1) {
+        final wave = sin(x * 0.06) * 6;
+        path.lineTo(x, centerY + wave);
+      }
+
+      canvas.drawPath(path, paint);
+      return;
+    }
+
+    // Draw waveform bars
+    final barCount = soundHistory.length;
+    final totalWidth = size.width;
+    final barWidth = totalWidth / barCount;
+    final barSpacing = barWidth * 0.1;
+    final actualBarWidth = barWidth - barSpacing;
+
+    for (int i = 0; i < barCount; i++) {
+      final level = soundHistory[i];
+      // Normalize and amplify the level for better visualization
+      final normalizedLevel = (level * 3.0).clamp(0.0, 1.0);
+      final barHeight =
+          (normalizedLevel * size.height * 1.0).clamp(12.0, size.height);
+      final x = i * barWidth + (barWidth - actualBarWidth) / 2;
+
+      // Color gradient based on level - all white with varying opacity
+      final opacity = 1.0;
+      final color = Colors.white.withOpacity(opacity);
+
+      // Draw rounded bar
+      final paint = Paint()
+        ..color = color
+        ..strokeWidth = actualBarWidth
+        ..strokeCap = StrokeCap.round;
+
+      canvas.drawLine(
+        Offset(x + actualBarWidth / 2, centerY - barHeight / 2),
+        Offset(x + actualBarWidth / 2, centerY + barHeight / 2),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) {
+    return true; // Always repaint for smooth animation
   }
 }

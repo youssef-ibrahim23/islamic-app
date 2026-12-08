@@ -3,9 +3,46 @@
   <component name="AutoImportSettings">
     <option name="autoReloadType" value="NONE" />
   </component>
+  <component name="BackgroundAgentGlobalSettings">
+    <option name="selectedModelId" value="auto" />
+  </component>
   <component name="ChangeListManager">
     <list default="true" id="f8817703-7469-4dc6-a2d6-9bd0951cb628" name="Changes" comment="">
+      <change beforePath="$PROJECT_DIR$/.gitignore" beforeDir="false" afterPath="$PROJECT_DIR$/.gitignore" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/caches/deviceStreaming.xml" beforeDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/android/app/src/main/kotlin/com/youssef/islamic_app/MainActivity.kt" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/kotlin/com/youssef/islamic_app/MainActivity.kt" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/android/build/reports/problems/problems-report.html" beforeDir="false" afterPath="$PROJECT_DIR$/android/build/reports/problems/problems-report.html" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/assets/data/Azkar.JSON" beforeDir="false" afterPath="$PROJECT_DIR$/assets/data/Azkar.JSON" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/ios/Runner/Info.plist" beforeDir="false" afterPath="$PROJECT_DIR$/ios/Runner/Info.plist" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/main.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/main.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/screens/azkar.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/screens/azkar.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/screens/calender.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/screens/calender.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/screens/compass.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/screens/compass.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/screens/counter.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/screens/counter.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/screens/home.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/screens/home.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/screens/more.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/screens/more.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/screens/surahs_list.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/screens/surahs_list.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/screens/verses.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/screens/verses.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/services/app_initializer.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/services/app_initializer.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/services/background_service_handler.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/services/background_service_handler.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/services/notification_constants.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/services/notification_constants.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/services/notification_scheduler_service.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/services/notification_scheduler_service.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/services/prayer_time_calculation_service.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/services/prayer_time_calculation_service.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/services/quran_services.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/services/quran_services.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/services/reminder_scheduler.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/services/reminder_scheduler.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/services/surahs_list_services.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/services/surahs_list_services.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/services/unified_prayer_scheduler.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/services/unified_prayer_scheduler.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/widgets/azkar/azkar_card.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/widgets/azkar/azkar_card.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/widgets/azkar/azkar_list.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/widgets/azkar/azkar_list.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/widgets/azkar/counter_header.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/widgets/azkar/counter_header.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/widgets/home/category_item.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/widgets/home/category_item.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/lib/widgets/more/social_media_linkes.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/widgets/more/social_media_linkes.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/macos/Flutter/GeneratedPluginRegistrant.swift" beforeDir="false" afterPath="$PROJECT_DIR$/macos/Flutter/GeneratedPluginRegistrant.swift" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/pubspec.lock" beforeDir="false" afterPath="$PROJECT_DIR$/pubspec.lock" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/pubspec.yaml" beforeDir="false" afterPath="$PROJECT_DIR$/pubspec.yaml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/windows/flutter/generated_plugin_registrant.cc" beforeDir="false" afterPath="$PROJECT_DIR$/windows/flutter/generated_plugin_registrant.cc" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/windows/flutter/generated_plugins.cmake" beforeDir="false" afterPath="$PROJECT_DIR$/windows/flutter/generated_plugins.cmake" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -14,6 +51,11 @@
   </component>
   <component name="ClangdSettings">
     <option name="formatViaClangd" value="false" />
+  </component>
+  <component name="CopilotPersistence">
+    <persistenceIdMap>
+      <entry key="_E:/Projects Source Code/Siraj" value="3NA9VesiIx5WcXBzCnDayA85QkB" />
+    </persistenceIdMap>
   </component>
   <component name="Git.Settings">
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
@@ -25,6 +67,18 @@
     &quot;assignee&quot;: &quot;youssef-ibrahim23&quot;
   }
 }</component>
+  <component name="GitToolBoxStore">
+    <option name="largeFiles">
+      <LargeFiles>
+        <option name="unlockedFilePaths">
+          <set>
+            <option value="$PROJECT_DIR$/assets/data/islamicEvents.JSON" />
+            <option value="$PROJECT_DIR$/lib/screens/verses.dart" />
+          </set>
+        </option>
+      </LargeFiles>
+    </option>
+  </component>
   <component name="GithubPullRequestsUISettings">{
   &quot;selectedUrlAndAccountId&quot;: {
     &quot;url&quot;: &quot;https://github.com/youssef-ibrahim23/islamic-app.git&quot;,
@@ -36,6 +90,21 @@
   &quot;associatedIndex&quot;: 1
 }</component>
   <component name="ProjectId" id="3Jir7j01WCrXdXZh4hCCkc8vKpV" />
+  <component name="ProjectSessionTemplates">
+    <option name="panelTemplate">
+      <template>
+        <option name="modeId" value="Agent" />
+        <option name="model">
+          <model>
+            <option name="modelType" value="builtin_id" />
+            <option name="modelValue" value="auto" />
+          </model>
+        </option>
+        <option name="targetType" value="BACKGROUND" />
+        <option name="worktreeMode" value="WORKSPACE" />
+      </template>
+    </option>
+  </component>
   <component name="ProjectViewState">
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
@@ -50,16 +119,22 @@
     &quot;RunOnceActivity.readMode.enableVisualFormatting&quot;: &quot;true&quot;,
     &quot;cf.first.check.clang-format&quot;: &quot;false&quot;,
     &quot;cidr.known.project.marker&quot;: &quot;true&quot;,
+    &quot;copilot.chat.legacySessionMetadata.migrated&quot;: &quot;true&quot;,
     &quot;dart.analysis.tool.window.visible&quot;: &quot;false&quot;,
     &quot;git-widget-placeholder&quot;: &quot;main&quot;,
     &quot;io.flutter.project.isFirstOpen&quot;: &quot;true&quot;,
     &quot;io.flutter.reload.alreadyRun&quot;: &quot;true&quot;,
     &quot;kotlin-language-version-configured&quot;: &quot;true&quot;,
-    &quot;last_opened_file_path&quot;: &quot;E:/Projects Source Code/Siraj&quot;,
-    &quot;settings.editor.selected.configurable&quot;: &quot;AndroidSdkUpdater&quot;,
+    &quot;last_opened_file_path&quot;: &quot;E:/Projects Source Code/Siraj/assets/data&quot;,
+    &quot;settings.editor.selected.configurable&quot;: &quot;preferences.pluginManager&quot;,
     &quot;show.migrate.to.gradle.popup&quot;: &quot;false&quot;
   }
 }</component>
+  <component name="RecentsManager">
+    <key name="CopyFile.RECENT_KEYS">
+      <recent name="E:\Projects Source Code\Siraj\assets\data" />
+    </key>
+  </component>
   <component name="RunManager">
     <configuration name="main.dart" type="FlutterRunConfigurationType" factoryName="Flutter">
       <option name="filePath" value="$PROJECT_DIR$/lib/main.dart" />
