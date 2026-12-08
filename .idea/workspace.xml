@@ -7,43 +7,7 @@
     <option name="selectedModelId" value="auto" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="f8817703-7469-4dc6-a2d6-9bd0951cb628" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/.gitignore" beforeDir="false" afterPath="$PROJECT_DIR$/.gitignore" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/.idea/caches/deviceStreaming.xml" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/android/app/src/main/kotlin/com/youssef/islamic_app/MainActivity.kt" beforeDir="false" afterPath="$PROJECT_DIR$/android/app/src/main/kotlin/com/youssef/islamic_app/MainActivity.kt" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/android/build/reports/problems/problems-report.html" beforeDir="false" afterPath="$PROJECT_DIR$/android/build/reports/problems/problems-report.html" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/assets/data/Azkar.JSON" beforeDir="false" afterPath="$PROJECT_DIR$/assets/data/Azkar.JSON" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/ios/Runner/Info.plist" beforeDir="false" afterPath="$PROJECT_DIR$/ios/Runner/Info.plist" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/main.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/main.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/screens/azkar.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/screens/azkar.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/screens/calender.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/screens/calender.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/screens/compass.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/screens/compass.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/screens/counter.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/screens/counter.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/screens/home.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/screens/home.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/screens/more.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/screens/more.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/screens/surahs_list.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/screens/surahs_list.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/screens/verses.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/screens/verses.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/services/app_initializer.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/services/app_initializer.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/services/background_service_handler.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/services/background_service_handler.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/services/notification_constants.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/services/notification_constants.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/services/notification_scheduler_service.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/services/notification_scheduler_service.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/services/prayer_time_calculation_service.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/services/prayer_time_calculation_service.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/services/quran_services.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/services/quran_services.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/services/reminder_scheduler.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/services/reminder_scheduler.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/services/surahs_list_services.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/services/surahs_list_services.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/services/unified_prayer_scheduler.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/services/unified_prayer_scheduler.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/widgets/azkar/azkar_card.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/widgets/azkar/azkar_card.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/widgets/azkar/azkar_list.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/widgets/azkar/azkar_list.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/widgets/azkar/counter_header.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/widgets/azkar/counter_header.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/widgets/home/category_item.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/widgets/home/category_item.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/lib/widgets/more/social_media_linkes.dart" beforeDir="false" afterPath="$PROJECT_DIR$/lib/widgets/more/social_media_linkes.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/macos/Flutter/GeneratedPluginRegistrant.swift" beforeDir="false" afterPath="$PROJECT_DIR$/macos/Flutter/GeneratedPluginRegistrant.swift" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/pubspec.lock" beforeDir="false" afterPath="$PROJECT_DIR$/pubspec.lock" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/pubspec.yaml" beforeDir="false" afterPath="$PROJECT_DIR$/pubspec.yaml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/windows/flutter/generated_plugin_registrant.cc" beforeDir="false" afterPath="$PROJECT_DIR$/windows/flutter/generated_plugin_registrant.cc" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/windows/flutter/generated_plugins.cmake" beforeDir="false" afterPath="$PROJECT_DIR$/windows/flutter/generated_plugins.cmake" afterDir="false" />
-    </list>
+    <list default="true" id="f8817703-7469-4dc6-a2d6-9bd0951cb628" name="Changes" comment="v 1.0.2" />
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
@@ -149,6 +113,15 @@
       <option name="presentableId" value="Default" />
       <updated>1790154567672</updated>
     </task>
+    <task id="LOCAL-00001" summary="v 1.0.2">
+      <option name="closed" value="true" />
+      <created>1796722489490</created>
+      <option name="number" value="00001" />
+      <option name="presentableId" value="LOCAL-00001" />
+      <option name="project" value="LOCAL" />
+      <updated>1796722489490</updated>
+    </task>
+    <option name="localTasksCounter" value="2" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -161,5 +134,9 @@
         </entry>
       </map>
     </option>
+  </component>
+  <component name="VcsManagerConfiguration">
+    <MESSAGE value="v 1.0.2" />
+    <option name="LAST_COMMIT_MESSAGE" value="v 1.0.2" />
   </component>
 </project>
